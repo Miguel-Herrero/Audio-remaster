@@ -13,9 +13,9 @@ La conclusion vigente tambien sale en la nota de cada modelo de la pestaña
 
 | Modelo | Donde | Resultado |
 |---|---|---|
-| **BandIt Plus** | MVSep (`sep_type` 36) y local | **El mejor**: separa mejor los efectos |
+| 🥇 **BandIt Plus** | MVSep (`sep_type` 36) y local | **El mejor**: separa mejor los efectos |
+| 🥈 BS-Roformer 124 bands (ver. 2026.07) | MVSep | Deja efectos en la voz: −22 dB de media, peor en algunos cortes |
 | Bandit v2 (castellano) | local | Se lleva parte de la voz a musica y efectos |
-| BS-Roformer 124 bands (ver. 2026.07) | MVSep | Deja algo de efectos en la pista de voz |
 
 Matiz: es una sola prueba, con cortes dificiles de un episodio. Si un episodio
 tiene problemas distintos (musica por encima de la voz mas que efectos),
@@ -49,6 +49,26 @@ Solo los «Ensemble» cuestan mas (x2, x4, x6). Un episodio de ~50 min ≈ 50
 creditos: unos 0,85 $ con el pack de 10 $ (600 creditos). Sin creditos, el
 limite gratuito es de 10 min y 100 MB por fichero, asi que un episodio entero
 pide premium o trocearlo.
+
+### Medido: BS-Roformer 124 bands frente a BandIt Plus (los dos de MVSep)
+
+Sin una pista «correcta» con la que comparar, se mide lo que la voz de
+BS-Roformer tiene **de mas** frente a la de BandIt Plus, y cuanto de ese
+extra se explica con las pistas de efectos y de musica que separo BandIt
+(minimos cuadrados, corte a corte). Confirma lo que se oyo:
+
+- **Efectos colados en la voz de BS-Roformer: 22 dB por debajo de la voz de
+  media.** Musica: 48 dB por debajo, despreciable. El problema son los
+  efectos, no la musica.
+- En varios cortes se lleva **todos** los efectos que BandIt aparto
+  (ganancia ≈ 1): «curiosa como otras», «o el esta seguro», «para calmar los
+  nervios», «hemos terminado».
+- Los peores: **«recuerdo»**, con efectos tan fuertes como la voz, y
+  **«son ellos»**, 10 dB por debajo.
+- En los cortes del tren se cuela poco (unos 28–34 dB por debajo).
+
+Para dar escala: la diferencia entre BandIt Plus en local y en MVSep (abajo)
+es de −60 dBFS y solo en los primeros 6 s. Comparada con esta, despreciable.
 
 ### BandIt Plus en local vs en MVSep
 
