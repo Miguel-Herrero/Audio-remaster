@@ -145,6 +145,49 @@ label { font-size: .9rem; }
   border-radius: var(--radius); padding: .55rem .7rem; word-break: break-all;
 }
 
+/* ---------- guia ("Como funciona") ---------- */
+.guide { display: grid; gap: 2rem; max-width: 760px; }
+.guide h2 { font-size: 1.35rem; }
+.guide h3 { font-size: 1.02rem; margin-bottom: .55rem; }
+.guide p, .guide li { color: var(--fg-dim); font-size: .92rem; max-width: 68ch; }
+.guide p { margin: .35rem 0; }
+.guide ul, .guide ol { margin: .35rem 0; padding-left: 1.2rem; }
+.guide li { margin: .25rem 0; }
+.guide b, .guide strong { color: var(--fg); font-weight: 550; }
+.guide .lead { font-size: 1rem; color: var(--fg-dim); margin-top: .4rem; }
+.phases { display: grid; gap: .75rem; counter-reset: phase; }
+.phase {
+  display: grid; grid-template-columns: 2.2rem 1fr; gap: .8rem;
+  background: var(--bg-raised); border: 1px solid var(--line-soft);
+  border-radius: var(--radius); padding: .9rem 1rem;
+}
+.phase::before {
+  counter-increment: phase; content: counter(phase);
+  width: 2.2rem; height: 2.2rem; border-radius: 50%; display: grid; place-items: center;
+  border: 1.5px solid var(--accent); color: var(--accent); font-weight: 600;
+}
+.phase.manual { border-color: color-mix(in oklab, var(--manual) 40%, transparent); }
+.phase.manual::before { border-color: var(--manual); color: var(--manual); }
+.phase h3 { margin: .3rem 0 .3rem; display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+.tag { font-size: .72rem; font-weight: 500; padding: .08rem .45rem; border-radius: 5px; }
+.tag.auto { color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.tag.you { color: var(--manual); background: color-mix(in oklab, var(--manual) 14%, transparent); }
+.checks { display: grid; gap: .3rem; margin: .5rem 0; }
+.check { display: grid; grid-template-columns: 1.2rem 7rem 1fr; gap: .5rem; font-size: .85rem; align-items: baseline; }
+.check .detail { color: var(--fg-faint); font-family: var(--mono); font-size: .76rem; word-break: break-all; }
+.check .fix { grid-column: 3; font-family: var(--mono); font-size: .78rem; color: var(--running); }
+.steplist { display: grid; gap: .6rem; }
+.stepitem { border-left: 2px solid var(--line); padding: .1rem 0 .1rem .8rem; }
+.stepitem.manual { border-left-color: var(--manual); }
+.stepitem .node-summary, .stepitem .node-safeguard { max-width: 68ch; }
+.guide details summary { cursor: pointer; color: var(--fg-dim); font-size: .9rem; user-select: none; }
+.guide pre {
+  background: var(--bg-sunken); border: 1px solid var(--line-soft); border-radius: 8px;
+  padding: .7rem .8rem; font-family: var(--mono); font-size: .78rem; color: var(--fg-dim);
+  overflow-x: auto; margin: .5rem 0;
+}
+.linkish { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; font-weight: inherit; }
+
 /* ---------- tarjetas de episodio ---------- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .75rem; }
 .card {
@@ -291,6 +334,7 @@ table.mini th { color: var(--fg-faint); font-weight: 500; }
     <nav class="tabs">
       <button class="tab" data-view="episodes" aria-current="page">Episodios</button>
       <button class="tab" data-view="separar">Separar</button>
+      <button class="tab" data-view="guia">Cómo funciona</button>
     </nav>
     <div class="rootbox" id="rootbox">
       <input type="text" id="root-input" spellcheck="false"
@@ -299,6 +343,7 @@ table.mini th { color: var(--fg-faint); font-weight: 500; }
       <select id="root-recent" style="display:none" title="carpetas recientes"></select>
     </div>
     <button class="ghost" id="theme-btn" title="claro / oscuro">◐</button>
+    <button class="ghost" id="shutdown-btn" title="Para el servidor de la UI. Vuelve a abrir Remaster.app para arrancarla.">Apagar</button>
   </div>
 </header>
 
@@ -373,6 +418,132 @@ table.mini th { color: var(--fg-faint); font-weight: 500; }
       <summary>ver salida</summary>
       <pre id="sep-log"></pre>
     </details>
+  </div>
+</div>
+
+<!-- La guia cuenta el PROCESO (que haces tu y en que orden). Lo que hace
+     cada paso por dentro no se escribe aqui: sale de /api/steps, igual que
+     en el timeline, para que no haya dos versiones que se desincronicen. -->
+<div id="view-guia" style="display:none">
+  <div class="guide">
+    <div>
+      <h2>Cómo funciona</h2>
+      <p class="lead">Del DVD en castellano y el Blu-ray a un MKV con el doblaje
+        sincronizado al vídeo del Blu-ray. La mayor parte es automática; hay un tramo
+        en REAPER que es tuyo.</p>
+    </div>
+
+    <section>
+      <h3>Antes de empezar</h3>
+      <p>Herramientas que necesita el pipeline en esta máquina:</p>
+      <div class="checks" id="guide-checks"><span class="hint">comprobando…</span></div>
+      <button class="ghost" id="guide-recheck">volver a comprobar</button>
+    </section>
+
+    <section>
+      <h3>El proceso, en cuatro tramos</h3>
+      <div class="phases">
+        <div class="phase">
+          <div>
+            <h3>Prepara la carpeta del episodio <span class="tag you">tú</span></h3>
+            <p>Una carpeta por episodio, y dentro <code>00_sources/</code> con el rip del
+              <b>DVD</b> (castellano) y el <b>Blu-ray</b>. El remaster <b>4K</b> es opcional.
+              No hace falta renombrar nada: el rol de cada fichero se detecta por su contenido.</p>
+            <pre>~/Movies/s03e01/
+  00_sources/   ← solo pones esto</pre>
+            <p>Luego, en <button class="linkish" data-goto="episodes">Episodios</button>,
+              escribe arriba la carpeta que contiene los episodios (o arrástrala desde el Finder).
+              El resto de carpetas las crea el pipeline.</p>
+          </div>
+        </div>
+
+        <div class="phase">
+          <div>
+            <h3>Automático hasta el proyecto de REAPER <span class="tag auto">automático</span></h3>
+            <p>Abre el episodio. En la lista de pasos, haz clic en el primero
+              («Reconocer las fuentes») y <b>Mayús + clic</b> en «Crear el proyecto de REAPER».
+              Pulsa <b>Ejecutar</b>.</p>
+            <ul>
+              <li>«Separar voz y música» es el paso lento: varios minutos.</li>
+              <li>Al acabar aparece la insignia <b>sync ↗</b>: es la gráfica del sincronizado.
+                Si no cuadra, el paso «Sincronizar» tiene un panel para calibrarlo a mano con
+                un par de puntos.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="phase manual">
+          <div>
+            <h3>Tu parte en REAPER <span class="tag you">tú</span></h3>
+            <p>Abre <code>&lt;episodio&gt;/&lt;episodio&gt;.RPP</code> en REAPER. Lo que sigue sin
+              automatizar, porque se hace de oído:</p>
+            <ul>
+              <li><b>ReaFir en ES VOX</b> (modo Subtract): coge el perfil de ruido en un tramo
+                de silencio limpio de este episodio.</li>
+              <li><b>Parchear huecos</b> donde el doblaje corta y el Blu-ray no. Puedes rellenar
+                con lo que suene mejor, incluido un trozo de la voz inglesa.</li>
+              <li><b>Casos difíciles</b> puntuales (de-ducking, escenas raras).</li>
+            </ul>
+            <p>Guarda. Tus ediciones están a salvo: «Crear el proyecto» se niega a pisar un
+              .RPP que hayas tocado.</p>
+          </div>
+        </div>
+
+        <div class="phase">
+          <div>
+            <h3>Revisar y terminar <span class="tag you">tú</span> <span class="tag auto">automático</span></h3>
+            <ol>
+              <li>En REAPER, selecciona las pistas <b>ES VOX</b> y <b>EN VOX</b> y ejecuta la acción
+                <b>«Calculate loudness of selected tracks via dry run render»</b>.</li>
+              <li>Aquí, ejecuta solo «Revisar lo que has editado». Abre <b>informe ↗</b>: te dice
+                qué tramos mirar y qué hacer con cada uno.</li>
+              <li>Corrige en REAPER y repite hasta que el informe salga limpio.</li>
+              <li>Selecciona de «Renderizar la mezcla» hasta el final y <b>Ejecutar</b>.
+                El MKV queda en la carpeta del episodio (con vídeo 4K si lo pusiste en
+                <code>00_sources/</code>).</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h3>Los pasos uno a uno</h3>
+      <p>Lo mismo que ves en el timeline de cada episodio. Todos son reanudables: si nada ha
+        cambiado, volver a ejecutar un paso no rehace nada. «rehacer aunque esté al día»
+        lo fuerza.</p>
+      <div class="steplist" id="guide-steps"></div>
+    </section>
+
+    <section>
+      <h3>¿Para qué sirve «Separar»?</h3>
+      <p>Es un laboratorio aparte: pruebas modelos de separación (Bandit, Roformer, quitar ruido o
+        reverberación…) sobre un audio suelto y escuchas el resultado. <b>No afecta al
+        pipeline</b>: el paso «Separar voz y música» siempre usa el modelo del perfil. Sirve para
+        decidir, o para sacar una pista mejor aislada con la que parchear un hueco en REAPER.</p>
+    </section>
+
+    <section>
+      <h3>Si algo va mal</h3>
+      <ul>
+        <li>Cada ejecución tiene su salida en <b>ver salida</b>, debajo del botón Ejecutar.</li>
+        <li>El registro del servidor está en <code>~/Library/Logs/remaster-ui.log</code>
+          (si lo arrancaste con Remaster.app).</li>
+        <li><b>Apagar</b> (arriba a la derecha) para el servidor. Para volver, abre Remaster.app.
+          Si la app no existe o has movido el repo: <code>uv run remaster app</code> desde el repo.</li>
+      </ul>
+      <details>
+        <summary>Lo mismo desde la terminal</summary>
+        <pre>uv run remaster doctor                          # comprobar herramientas
+uv run remaster sources ~/Movies/s03e01         # qué detecta, sin tocar nada
+uv run remaster run ~/Movies/s03e01 --to project
+# … editas el .RPP en REAPER y mides …
+uv run remaster run ~/Movies/s03e01 --from verify --to verify
+uv run remaster run ~/Movies/s03e01 --from render
+uv run remaster status ~/Movies/s03e01          # qué pasos hay hechos
+uv run remaster ui                              # esta UI, sin la app</pre>
+      </details>
+    </section>
   </div>
 </div>
 </div>
@@ -526,9 +697,11 @@ async function loadEpisodes() {
     const info = await api('/api/root');
     box.innerHTML = info.exists
       ? `<div class="empty"><strong>Ninguna carpeta de episodio aqui</strong>
-           Se espera una carpeta por episodio, cada una con <code>00_sources/</code> dentro.</div>`
+           Se espera una carpeta por episodio, cada una con <code>00_sources/</code> dentro.
+           <br><button class="linkish" data-goto="guia">¿Cómo empiezo?</button></div>`
       : `<div class="empty"><strong>Elige la carpeta con tus episodios</strong>
-           Escribe la ruta arriba, o arrastra la carpeta desde el Finder al campo.</div>`;
+           Escribe la ruta arriba, o arrastra la carpeta desde el Finder al campo.
+           <br><button class="linkish" data-goto="guia">¿Cómo funciona esto?</button></div>`;
     return;
   }
   box.innerHTML = '<div class="grid"></div>';
@@ -597,32 +770,42 @@ function paintRunnerBadges() {
   $('runner-badges').innerHTML = b.join('');
 }
 
-// El hash sirve para dos cosas: "#/separar" elige vista, y cualquier otra
-// cosa es un codigo de episodio. Se conserva la segunda forma para que los
+// El hash elige vista ("#/separar", "#/guia") o, con cualquier otra cosa,
+// es un codigo de episodio. Se conserva la segunda forma para que los
 // enlaces "#s03e01" que ya existan sigan abriendo lo suyo.
+const VIEWS = ['episodes', 'separar', 'guia'];
+let currentView = 'episodes';
+
 function showView(name) {
-  const sep = name === 'separar';
-  $('view-episodes').style.display = sep ? 'none' : '';
-  $('view-separar').style.display = sep ? '' : 'none';
-  $('rootbox').style.display = sep ? 'none' : '';
+  if (!VIEWS.includes(name)) name = 'episodes';
+  currentView = name;
+  for (const v of VIEWS) $('view-' + v).style.display = v === name ? '' : 'none';
+  // La carpeta base solo tiene sentido con la lista de episodios delante.
+  $('rootbox').style.visibility = name === 'episodes' ? '' : 'hidden';
   document.querySelectorAll('.tab').forEach(tab => {
-    if (tab.dataset.view === (sep ? 'separar' : 'episodes')) tab.setAttribute('aria-current', 'page');
+    if (tab.dataset.view === name) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   });
-  if (sep && !msstModels.length) loadMsst();
+  if (name === 'separar' && !msstModels.length) loadMsst();
+  if (name === 'guia') loadGuide();
 }
 
 // Se cambia de vista a mano y luego se ajusta el hash, no al reves: el
 // evento `hashchange` llega tarde, y si el hash ya coincidia no llegaria
 // nunca, dejando el nav marcando una vista que no es la que se ve.
-document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
-  const view = tab.dataset.view;
+function goTo(view) {
   showView(view);
-  const hash = view === 'separar' ? '#/separar' : '';
+  const hash = view === 'episodes' ? '' : '#/' + view;
   if (location.hash !== hash) {
     history.replaceState(null, '', hash || location.pathname + location.search);
   }
-}));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => goTo(tab.dataset.view)));
+document.addEventListener('click', (e) => {
+  const link = e.target.closest('[data-goto]');
+  if (link) goTo(link.dataset.goto);
+});
 
 function openFromHash() {
   const raw = decodeURIComponent(location.hash.slice(1));
@@ -1259,11 +1442,65 @@ async function pollJob(jobId) {
   refreshVerifyPanel();
 }
 
+// ---------------------------------------------------------------- guia
+let guideLoaded = false;
+
+async function loadGuide(force) {
+  if (guideLoaded && !force) return;
+  guideLoaded = true;
+  $('guide-steps').innerHTML = STEPS.map((info, i) => `
+    <div class="stepitem ${info.manual ? 'manual' : ''}">
+      <div class="node-line">
+        <span class="node-num">${i + 1}</span>
+        <span class="node-title">${escapeHtml(info.title)}</span>
+        <span class="node-key">${escapeHtml(info.key)}</span>
+        ${info.manual ? '<span class="tag you">necesita algo tuyo</span>' : ''}
+      </div>
+      <div class="node-summary">${escapeHtml(info.summary)}</div>
+      <div class="node-safeguard">${escapeHtml(info.safeguard)}</div>
+    </div>`).join('');
+
+  const box = $('guide-checks');
+  box.innerHTML = '<span class="hint">comprobando…</span>';
+  try {
+    const checks = await api('/api/doctor');
+    const missing = checks.filter(c => !c.ok).length;
+    box.innerHTML = checks.map(c => `
+      <div class="check">
+        <span class="${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✕'}</span>
+        <span>${escapeHtml(c.name)}</span>
+        <span class="detail">${escapeHtml(c.detail)}</span>
+        ${!c.ok && c.fix_hint ? `<span class="fix">${escapeHtml(c.fix_hint)}</span>` : ''}
+      </div>`).join('') +
+      `<p class="${missing ? 'bad' : 'ok'}">${missing
+        ? `Falta${missing > 1 ? 'n' : ''} ${missing}. Instálalo y pulsa «volver a comprobar».`
+        : 'Todo listo.'}</p>`;
+  } catch (e) {
+    box.innerHTML = `<span class="bad">No se pudo comprobar: ${escapeHtml(e.message)}</span>`;
+  }
+}
+$('guide-recheck').addEventListener('click', () => loadGuide(true));
+
+// ---------------------------------------------------------------- apagar
+$('shutdown-btn').addEventListener('click', async () => {
+  if (!confirm('¿Apagar la UI? Para volver, abre Remaster.app (o «uv run remaster ui»).')) return;
+  try {
+    await post('/api/shutdown', {});
+  } catch (e) {
+    toast(e.message, 'bad');
+    return;
+  }
+  document.body.innerHTML = `<div class="wrap" style="padding-top:4rem">
+    <div class="empty"><strong>UI apagada</strong>
+    Puedes cerrar esta pestaña. Para volver, abre Remaster.app.</div></div>`;
+});
+
 // ---------------------------------------------------------------- atajos
 document.addEventListener('keydown', (e) => {
-  const separar = $('view-separar').style.display !== 'none';
+  const separar = currentView === 'separar';
   if (e.key === 'Escape') { cancelJob(separar ? sepJob : runJob); return; }
   if (e.target.matches('input, select, textarea')) return;
+  if (currentView === 'guia') return;
   if (e.key === 'Enter') {
     if (separar) { if (!$('sep-btn').disabled) $('sep-btn').click(); }
     else if (current && !$('run-btn').disabled) $('run-btn').click();
@@ -1278,7 +1515,6 @@ document.addEventListener('keydown', (e) => {
   await loadRoot();
   await loadEpisodes();
   openFromHash();
-  if (location.hash === '#/separar') loadMsst();
   setInterval(() => { if (!pollTimer) loadEpisodes(); }, 15000);
 })();
 </script>

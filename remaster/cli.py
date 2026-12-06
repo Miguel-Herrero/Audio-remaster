@@ -1,4 +1,4 @@
-"""CLI del pipeline: `remaster doctor|sources|run|status|notes`.
+"""CLI del pipeline: `remaster doctor|sources|run|status|notes|ui|app`.
 
 Un comando, una carpeta de episodio con el layout que ya usas
 (00_sources/, 01_stems/, 02_finals/, <episodio>/).
@@ -679,6 +679,36 @@ def ui(
 
     console.print(f"[green]UI en http://{host}:{port}[/green]  (Ctrl+C para parar)")
     uvicorn.run("remaster.web.app:app", host=host, port=port, reload=False)
+
+
+@app.command("app")
+def mac_app(
+    dest: Path = typer.Option(Path.home() / "Applications", "--dest", help="Carpeta donde dejar Remaster.app"),
+    port: int = typer.Option(8765, help="Puerto de la UI que abrira la app"),
+    open_after: bool = typer.Option(False, "--open", help="Abrir la app al terminar"),
+) -> None:
+    """Crea Remaster.app: doble clic y se abre la UI en el navegador.
+
+    La app vive mientras vive la UI: salir de ella la apaga. Si mueves el
+    repo, vuelve a ejecutar este comando para que la app apunte bien.
+    """
+    from .macapp import LOG_PATH, build_app
+
+    if sys.platform != "darwin":
+        console.print("[red]Remaster.app solo tiene sentido en macOS.[/red]")
+        raise typer.Exit(1)
+    try:
+        app_path = build_app(dest_dir=dest, port=port)
+    except (FileExistsError, FileNotFoundError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+
+    console.print(f"[green]Creada:[/green] {app_path}")
+    console.print("Arrastrala al Dock para tenerla a mano. Al abrirla, la UI arranca y se abre en el navegador;")
+    console.print("salir de la app (o «Apagar» en la UI) la para.")
+    console.print(f"Log: {LOG_PATH}")
+    if open_after:
+        subprocess.run(["open", str(app_path)], check=False)
 
 
 @app.command()

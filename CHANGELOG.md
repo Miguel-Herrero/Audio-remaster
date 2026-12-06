@@ -3,6 +3,26 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versionado con [SemVer](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Added
+- **`remaster app`: Remaster.app con doble clic.** Genera en `~/Applications`
+  un applet que arranca la UI desde el repo y la abre en el navegador, sin
+  terminal ni variables de entorno. Se queda en el Dock mientras la UI vive:
+  clic en el icono vuelve a abrir la pestaña, salir de la app apaga la UI
+  (avisando si hay una tarea en marcha) y «Apagar» desde la UI cierra la app.
+  El log queda en `~/Library/Logs/remaster-ui.log`. Es un applet que se queda
+  abierto y no un script que lanza y sale porque macOS termina lo que lanzo
+  una app al cerrarse: con `nohup`, `setsid` o un job de launchd, el servidor
+  moria a los dos segundos.
+- **Pestaña «Cómo funciona»** en la UI: el proceso en cuatro tramos (preparar
+  la carpeta, automático hasta el proyecto, tu parte en REAPER, revisar y
+  terminar), el estado de `remaster doctor` en vivo, la lista de pasos (sacada
+  de `/api/steps`, no copiada) y qué hacer si algo va mal.
+- Boton **Apagar** y endpoints `GET /api/health`, `GET /api/doctor` y
+  `POST /api/shutdown`. Apagar se niega con tareas en marcha: van en su propio
+  grupo de procesos y se quedarian huerfanas.
+
 ## [2.3.0] - 2026-09-01
 
 ### Added

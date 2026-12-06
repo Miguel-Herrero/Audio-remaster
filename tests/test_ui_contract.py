@@ -68,13 +68,13 @@ def test_the_ui_does_not_hardcode_the_step_list():
         assert f"'{key}'" not in html, f"«{key}» esta escrito a mano en el HTML"
 
 
-# --------------------------------------------------------------- las dos vistas
+# --------------------------------------------------------------- las vistas
 
 def test_every_tab_has_a_view():
     """Cada boton del nav apunta a un contenedor que existe."""
     html = _INDEX.read_text(encoding="utf-8")
     views = set(re.findall(r'class="tab" data-view="(\w+)"', html))
-    assert views == {"episodes", "separar"}
+    assert views == {"episodes", "separar", "guia"}
     for view in views:
         assert f'id="view-{view}"' in html, view
 
@@ -109,3 +109,15 @@ def test_the_cancelled_state_is_handled():
     """`cancelled` no es `error`: lo pediste tu, no ha fallado nada."""
     html = _INDEX.read_text(encoding="utf-8")
     assert html.count("'cancelled'") >= 2
+
+
+def test_the_guide_takes_the_steps_from_the_api():
+    """La guia lista los pasos, pero sin copiarlos: los pinta desde STEPS
+    (/api/steps). Si alguien escribiera un resumen a mano, se quedaria
+    viejo en cuanto cambie steps_meta.py.
+    """
+    html = _INDEX.read_text(encoding="utf-8")
+    assert 'id="guide-steps"' in html
+    guide = html[html.index('id="view-guia"'):html.index('<div id="toasts">')]
+    for info in STEP_INFO:
+        assert info.summary not in guide, f"el resumen de «{info.key}» esta copiado en la guia"

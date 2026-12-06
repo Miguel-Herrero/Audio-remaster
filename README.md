@@ -40,6 +40,19 @@ Solo hace falta poner en `00_sources/` los ficheros de video de origen (el rip d
 
 ## Uso
 
+La forma facil, sobre todo si hace tiempo que no lo usas:
+
+```bash
+uv run remaster app        # una vez: crea ~/Applications/Remaster.app
+```
+
+Arrastra **Remaster.app** al Dock. Al abrirla arranca la UI y se abre en el
+navegador; la pestaña **Cómo funciona** recuerda el proceso entero y comprueba
+las herramientas. Salir de la app (o el boton «Apagar» de la UI) la para. Si
+mueves el repo, vuelve a ejecutar `remaster app`.
+
+Sin la app:
+
 ```
 REMASTER_MOVIES_DIR=~/Movies uv run remaster ui
 ```
@@ -51,6 +64,7 @@ remaster run ~/Movies/s03e01             # pipeline completo, de punta a punta
 remaster status ~/Movies/s03e01          # que pasos hay hechos y cuando
 remaster notes ~/Movies/s03e01           # generar <ep>/NOTES.md desde lo que se ejecuto
 remaster ui                              # UI web local (necesita --extra ui)
+remaster app                             # crear Remaster.app para abrir la UI con doble clic
 ```
 
 Por tramos, con reanudacion real (los pasos anteriores al `--from` no se recalculan, se localizan por convencion de nombre):

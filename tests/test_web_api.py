@@ -8,6 +8,7 @@ logica, y lo que se prueba aqui es logica, no HTTP.
 from __future__ import annotations
 
 import json
+import threading
 
 import pytest
 from fastapi import HTTPException
@@ -274,3 +275,37 @@ def test_downloading_an_unknown_language_is_rejected():
     with pytest.raises(HTTPException) as exc:
         web.api_msst_download("bandit_v2", {"lang": "klingon"})
     assert exc.value.status_code == 400
+
+
+# ---------------------------------------------------------------- ciclo de vida
+
+def test_health_identifies_the_ui():
+    """El lanzador de Remaster.app busca exactamente esta firma."""
+    assert _payload(web.api_health())["app"] == "remaster"
+
+
+def test_doctor_lists_every_check():
+    checks = _payload(web.api_doctor())
+    assert {"Python", "ffmpeg", "REAPER.app"} <= {c["name"] for c in checks}
+    assert all({"name", "ok", "detail", "fix_hint"} <= c.keys() for c in checks)
+
+
+def test_shutdown_refuses_while_a_job_runs(monkeypatch):
+    monkeypatch.setattr(web, "_jobs", {"j": web.Job(id="j", episode="x", command=[])})
+    killed = []
+    monkeypatch.setattr(web.os, "kill", lambda *a: killed.append(a))
+
+    with pytest.raises(HTTPException) as exc:
+        web.api_shutdown()
+    assert exc.value.status_code == 409
+    assert not killed
+
+
+def test_shutdown_signals_itself(monkeypatch):
+    monkeypatch.setattr(web, "_jobs", {"j": web.Job(id="j", episode="x", command=[], status="done")})
+    killed = threading.Event()
+    monkeypatch.setattr(web.os, "kill", lambda pid, sig: killed.set())
+    monkeypatch.setattr(web.time, "sleep", lambda s: None)
+
+    assert _payload(web.api_shutdown())["status"] == "stopping"
+    assert killed.wait(2)
