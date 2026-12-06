@@ -49,6 +49,9 @@ from ..events import read_events
 from ..layout import EpisodeLayout
 from ..manifest import Manifest
 from ..reaper.render_stats import newest_render_stats
+from ..profile import load_profile
+from ..sep_estimate import estimate as estimate_separation
+from ..sep_models import SepModelError, find_sep_model, models_for
 from ..steps.project import project_hand_edited
 from ..steps_meta import STEP_INFO
 from .envfile import read_env, set_env_value
@@ -418,6 +421,40 @@ def api_shutdown() -> JSONResponse:
     return JSONResponse({"status": "stopping"})
 
 
+@app.get("/api/sep-models")
+def api_sep_models() -> JSONResponse:
+    """Los modelos con que el paso «separate» puede separar, por backend,
+    y el que usa el perfil de serie si no se elige otro."""
+    profile = load_profile()
+    return JSONResponse({
+        "local": {
+            "default": profile.local_separation.default_model,
+            "models": [m.as_dict() for m in models_for("local")],
+        },
+        "mvsep": {
+            "default": profile.mvsep_separation.default_model,
+            "models": [m.as_dict() for m in models_for("mvsep")],
+        },
+    })
+
+
+@app.get("/api/episodes/{code}/separate-estimate")
+def api_separate_estimate(code: str, model: str, backend: str = "") -> JSONResponse:
+    """Tiempo (local) o creditos (MVSep) del paso «separate» con ese modelo,
+    para confirmarlo antes de lanzar."""
+    layout = EpisodeLayout(root=_movies_dir() / code)
+    if not layout.sources.is_dir():
+        raise HTTPException(404, f"no existe el episodio {code}")
+    try:
+        sep_model = find_sep_model(model, backend or None)
+    except SepModelError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    catalog = _msst_catalog() if sep_model.engine == "msst" else None
+    return JSONResponse(estimate_separation(
+        layout, Manifest(layout.manifest_path), sep_model, catalog, MSST_TIMINGS_PATH,
+    ))
+
+
 @app.get("/api/episodes/{code}/render-stats")
 def api_render_stats(code: str) -> JSONResponse:
     return JSONResponse(_render_stats_info(EpisodeLayout(root=_movies_dir() / code)))
@@ -543,6 +580,8 @@ def api_run(payload: dict) -> JSONResponse:
         "--to", payload.get("to_step", "mux"),
         "--separator", payload.get("separator", "local"),
     ]
+    if payload.get("sep_model"):
+        args += ["--sep-model", payload["sep_model"]]
     if payload.get("force"):
         args.append("--force")
     if payload.get("final_name"):

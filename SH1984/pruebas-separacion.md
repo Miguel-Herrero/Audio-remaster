@@ -88,10 +88,10 @@ pasaje en el que el modelo duda, diferencias minimas en la entrada cambian
 cuanto efecto se cuela. Las variantes estan en `diagnostico/`, dentro de la
 carpeta de la prueba.
 
-## Si se decide cambiar el pipeline
+## En el pipeline
 
-Hoy el paso `separate` usa BS-Roformer viperx (local) o BS Roformer ver 2025.07
-(MVSep), y espera dos salidas: voz e instrumental. Pasar a BandIt Plus implica
-que la voz sea `speech` y que «instrumental» sea `music` + `effects` (o mezclar
-los dos), asi que no basta con cambiar el modelo en `profiles/sh1984.toml`:
-hay que adaptar `remaster/steps/separate.py`.
+El paso `separate` ya deja elegir modelo (`remaster/sep_models.py`, `--sep-model`
+o el panel del paso en la UI). Por defecto: BandIt Plus en MVSep y BS-Roformer
+viperx en local (el local de BandIt Plus va en CPU, unas 2,5 veces la duracion).
+Con BandIt Plus la voz sale de `speech` y el fondo va en dos pistas de REAPER,
+MUSIC y FX, sin mezclar; con BS-Roformer, en una pista M&E.

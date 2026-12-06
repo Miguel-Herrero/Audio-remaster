@@ -27,6 +27,7 @@ from remaster.reaper.rpp import VolPoint
 from remaster.sources import AudioSource, ClassifiedSources, VideoSource
 from remaster.steps.align import AlignResult
 from remaster.steps.loudness import LoudnessResult
+from remaster.steps.separate import Stems
 from remaster.steps.project import ProjectEditedError, build_project_step
 
 SR = 48000
@@ -60,7 +61,8 @@ def _run(layout, sources, loudness, tmp_path, force=False):
     manifest = Manifest(layout.manifest_path)
     result = build_project_step(
         sources, layout, load_profile(),
-        layout.en_vocals, layout.en_instrumental, layout.es_vocals, layout.es_instrumental,
+        Stems(layout.en_vocals, (("me", layout.en_instrumental),)),
+        Stems(layout.es_vocals, (("me", layout.es_instrumental),)),
         NO_SHIFT, loudness, manifest, force=force,
     )
     return result, manifest

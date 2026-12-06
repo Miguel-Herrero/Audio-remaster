@@ -309,3 +309,47 @@ def test_shutdown_signals_itself(monkeypatch):
 
     assert _payload(web.api_shutdown())["status"] == "stopping"
     assert killed.wait(2)
+
+
+# ------------------------------------------------- modelo de separacion
+
+def test_sep_models_lists_both_backends_with_profile_defaults():
+    data = _payload(web.api_sep_models())
+    for backend in ("local", "mvsep"):
+        ids = [m["id"] for m in data[backend]["models"]]
+        assert data[backend]["default"] in ids
+    assert data["mvsep"]["default"] == "mvsep_bandit_plus"
+
+
+def test_run_passes_the_chosen_model(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(web, "_start_job", lambda ep, argv, **kw: seen.setdefault("argv", argv) and None)
+    web.api_run({"episode": "/x/s01e01", "separator": "mvsep", "sep_model": "mvsep_bs_roformer_124"})
+    argv = seen["argv"]
+    assert argv[argv.index("--sep-model") + 1] == "mvsep_bs_roformer_124"
+
+
+def test_run_without_a_model_leaves_the_profile_default(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(web, "_start_job", lambda ep, argv, **kw: seen.setdefault("argv", argv) and None)
+    web.api_run({"episode": "/x/s01e01"})
+    assert "--sep-model" not in seen["argv"]
+
+
+def test_estimate_for_a_missing_episode_is_404(tmp_path):
+    with pytest.raises(HTTPException) as exc:
+        web.api_separate_estimate("s09e09", model="mvsep_bandit_plus")
+    assert exc.value.status_code == 404
+
+
+def test_estimate_rejects_a_model_of_another_backend(tmp_path):
+    _episode(tmp_path / "movies", "s01e01")
+    with pytest.raises(HTTPException) as exc:
+        web.api_separate_estimate("s01e01", model="bandit_plus", backend="mvsep")
+    assert exc.value.status_code == 400
+
+
+def test_estimate_without_audio_says_it_cannot(tmp_path):
+    _episode(tmp_path / "movies", "s01e01")
+    data = _payload(web.api_separate_estimate("s01e01", model="mvsep_bandit_plus", backend="mvsep"))
+    assert "No se puede estimar" in data["summary"]

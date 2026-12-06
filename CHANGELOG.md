@@ -22,6 +22,23 @@ versionado con [SemVer](https://semver.org/lang/es/).
 - Boton **Apagar** y endpoints `GET /api/health`, `GET /api/doctor` y
   `POST /api/shutdown`. Apagar se niega con tareas en marcha: van en su propio
   grupo de procesos y se quedarian huerfanas.
+- **Elegir el modelo del paso `separate`**, con `--sep-model` o desde su panel
+  en la UI. Lista corta por backend en `remaster/sep_models.py`; el perfil fija
+  el de por defecto (local: BS-Roformer viperx, MVSep: BandIt Plus). Antes de
+  ejecutar, la UI enseña el tiempo estimado (local, con el historial de esta
+  maquina) o los creditos (MVSep, 1 por minuto completo y aviso si pasa de los
+  10 min gratuitos) y pide confirmacion. Endpoints `GET /api/sep-models` y
+  `GET /api/episodes/{code}/separate-estimate`.
+- **BandIt Plus en el pipeline** (local via MSST y en MVSep): la voz sale de
+  `speech` y el fondo queda en dos pistas de REAPER por idioma, MUSIC y FX, sin
+  mezclar. Con BS-Roformer sigue la pista M&E unica. El render mutea o deja
+  sonar las pistas que tenga cada proyecto.
+
+### Fixed
+- Cambiar de modelo de separacion no invalidaba la cache de `separate`: la
+  clave solo tenia el backend. Ahora incluye el modelo y sus opciones. Los
+  episodios separados antes se reconocen por la version de herramienta
+  guardada y no se vuelven a separar.
 
 ## [2.3.0] - 2026-09-01
 

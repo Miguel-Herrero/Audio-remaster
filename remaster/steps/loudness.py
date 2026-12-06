@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Sequence
 
 import numpy as np
 
@@ -110,19 +111,44 @@ def _scene_relative_gain_db(
     return absolute_delta - global_gain_db
 
 
+def _bed_paths(en_me: "Path | Sequence[Path]") -> list[Path]:
+    return [en_me] if isinstance(en_me, (str, Path)) else list(en_me)
+
+
+def load_bed_mono(paths: "Sequence[Path]") -> tuple[np.ndarray, int]:
+    """El fondo ingles en mono. Con BandIt Plus llega partido en musica y
+    efectos: para detectar escenas se suman en memoria, que es lo que sonaba
+    junto antes de separar. No se escribe ningun fichero mezclado.
+    """
+    total, sr_total = None, None
+    for path in paths:
+        samples, sr = load_mono(path)
+        if total is None:
+            total, sr_total = samples, sr
+            continue
+        if sr != sr_total:
+            raise ValueError(f"Sample rates distintos en el fondo: {paths[0].name}={sr_total} {path.name}={sr}")
+        n = min(len(total), len(samples))
+        total = total[:n] + samples[:n]
+    if total is None:
+        raise ValueError("No hay pistas de fondo con las que detectar escenas")
+    return total, sr_total
+
+
 def compute_loudness(
     es_vox_path: Path,
     en_vox_path: Path,
-    en_me_path: Path,
+    en_me_path: "Path | Sequence[Path]",
     config: LoudnessConfig,
     align: AlignResult,
 ) -> LoudnessResult:
+    """`en_me_path`: la pista M&E inglesa, o sus partes (musica, efectos)."""
     clamped_drift = max(-MAX_SANE_DRIFT_SLOPE, min(MAX_SANE_DRIFT_SLOPE, align.drift_slope))
     align = AlignResult(align.offset_seconds, clamped_drift, align.confidence, align.low_confidence)
 
     es_samples, sr_es, es_peak_frames, peak_frame_rate = load_mono_and_peak_frames(es_vox_path, PEAK_FRAME_MS)
     en_samples, sr_en = load_mono(en_vox_path)
-    me_samples, sr_me = load_mono(en_me_path)
+    me_samples, sr_me = load_bed_mono(_bed_paths(en_me_path))
     if not (sr_es == sr_en == sr_me):
         raise ValueError(f"Sample rates distintos: ES VOX={sr_es} EN VOX={sr_en} EN M&E={sr_me}")
     sr = sr_es
@@ -163,7 +189,7 @@ def compute_loudness(
 def loudness_step(
     es_vox_path: Path,
     en_vox_path: Path,
-    en_me_path: Path,
+    en_me_path: "Path | Sequence[Path]",
     layout: EpisodeLayout,
     manifest: Manifest,
     config: LoudnessConfig,
@@ -199,7 +225,7 @@ def loudness_step(
 
     step_result = manifest.run_step(
         step_name="loudness",
-        input_paths=[es_vox_path, en_vox_path, en_me_path],
+        input_paths=[es_vox_path, en_vox_path, *_bed_paths(en_me_path)],
         params=params,
         output_paths=[cache_path],
         tool_versions={},

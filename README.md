@@ -79,14 +79,26 @@ remaster run ~/Movies/s03e01 --from render        # renderiza y mezcla desde ahi
 
 ## Backend de separacion
 
-Por defecto, `--separator local` usa un modelo BS-Roformer en la propia maquina (offline, sin token). `--separator mvsep` usa el servicio hospedado como alternativa/comparacion — necesita `MVSEP_API_TOKEN` en el entorno (nunca por linea de comandos, para no dejarlo en el historial de shell).
+`--separator local` separa en la propia maquina (offline, sin token). `--separator mvsep` usa el servicio hospedado — necesita `MVSEP_API_TOKEN` en el entorno (nunca por linea de comandos, para no dejarlo en el historial de shell).
+
+Cada backend tiene una lista corta de modelos (`remaster/sep_models.py`) y el perfil fija el de por defecto (`[separation.local]` / `[separation.mvsep]`). Se elige otro con `--sep-model` o desde el panel del paso en la UI, que antes de lanzar enseña cuanto tardara (local) o cuantos creditos gasta (MVSep) y pide confirmacion:
+
+| Modelo | Backend | Pistas en REAPER |
+|---|---|---|
+| 🥇 `mvsep_bandit_plus` (por defecto en MVSep) | mvsep | voz + MUSIC + FX |
+| 🥇 `bandit_plus` | local (CPU, ~2,5× la duracion) | voz + MUSIC + FX |
+| 🥈 `mvsep_bs_roformer_124` | mvsep | voz + M&E |
+| `mvsep_bs_roformer_2025_07` | mvsep | voz + M&E |
+| 🥈 `bs_roformer_viperx` (por defecto en local) | local (~4× la duracion) | voz + M&E |
+
+Con BandIt Plus la musica y los efectos van en pistas separadas, sin mezclar: EN MUSIC y EN FX suenan en el render, ES MUSIC y ES FX quedan muteadas. Cambiar de modelo invalida la cache de `separate` y vuelve a separar; los episodios separados antes de poder elegir modelo se reconocen y no se repiten. Por que gana BandIt Plus: `SH1984/pruebas-separacion.md`.
 
 ## Laboratorio de separacion
 
 La UI tiene una segunda pestana, **Separar**, para probar modelos sobre un
 audio suelto sin pasar por el pipeline. Es donde se compara antes de decidir:
-el paso `separate` siempre usa el modelo del perfil, asi que no habia forma de
-escuchar que hace otro.
+cualquier modelo de MSST, no solo los que el paso `separate` sabe meter en
+REAPER.
 
 Se apoya en [Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training)
 (MSST), que hay que clonar aparte y **no se modifica**: se leen sus configs y

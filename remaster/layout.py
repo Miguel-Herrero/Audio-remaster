@@ -116,6 +116,15 @@ class EpisodeLayout:
     def en_instrumental(self) -> Path:
         return self.stems / "en_instrumental.flac"
 
+    def stem(self, lang: str, kind: str) -> Path:
+        """Una salida de la separacion: `kind` es "vocals" o un fondo de
+        remaster/sep_models.py ("me", "music", "effects"). El fondo unico
+        conserva su nombre de siempre (`<lang>_instrumental.flac`) para que
+        los episodios ya separados sigan valiendo.
+        """
+        name = {"vocals": "vocals", "me": "instrumental", "music": "music", "effects": "effects"}[kind]
+        return self.stems / f"{lang}_{name}.flac"
+
     # --- proyecto REAPER (dentro de <ep>/) ---
 
     @property

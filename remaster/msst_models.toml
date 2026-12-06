@@ -40,6 +40,8 @@ stems = ["speech", "music", "effects"]
 size_mb = 142
 sample_rate = 44100
 cpu_only = true
+# Medido: 1054 s para 413 s de audio (dic. 2026, este Mac).
+speed = { cpu = { load = 5.0, rate = 2.6 } }
 note = """Con metricas publicadas: DnR 11.50 de media — voz 15.64, \
 musica 9.18, efectos 9.69. Trabaja a 44.1 kHz, asi que hay remuestreo \
 desde los 48 kHz del pipeline, y se entreno solo con ingles. \

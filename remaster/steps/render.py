@@ -15,6 +15,7 @@ que tocarlo invalida el render, como debe ser.
 from __future__ import annotations
 
 import subprocess
+from typing import Iterable, Optional
 from pathlib import Path
 
 from ..layout import EpisodeLayout
@@ -60,20 +61,39 @@ def _verify_output(output_path: Path, expected_duration_s: float) -> None:
         raise RenderError(f"{output_path.name}: sample rate inesperado ({audio.sample_rate if audio else 'ninguno'})")
 
 
-def render_copy_plan(layout: EpisodeLayout, profile: Profile) -> RenderCopyPlan:
+def render_copy_plan(
+    layout: EpisodeLayout, profile: Profile, project_tracks: Optional[Iterable[str]] = None,
+) -> RenderCopyPlan:
     """Que pistas silenciar y cuales forzar audibles, traducido de claves
     de pista a los nombres que pone el perfil de serie.
+
+    `project_tracks`: los nombres con que el paso `project` genero el
+    proyecto (guardados en el manifest). Un proyecto con fondo M&E no tiene
+    pistas de musica/efectos y al reves; sin ese dato se asume M&E, la
+    forma de siempre.
     """
     by_key = {
         "VIDEO": profile.tracks.video, "EN_VOX": profile.tracks.en_vox,
         "EN_ME": profile.tracks.en_me, "ES_VOX": profile.tracks.es_vox,
         "ES_ME": profile.tracks.es_me,
+        "EN_MUSIC": profile.tracks.en_music, "EN_FX": profile.tracks.en_fx,
+        "ES_MUSIC": profile.tracks.es_music, "ES_FX": profile.tracks.es_fx,
     }
+    if project_tracks is None:
+        present = {v for k, v in by_key.items() if not k.endswith(("_MUSIC", "_FX"))}
+    else:
+        present = set(project_tracks)
     return RenderCopyPlan(
         output_file=layout.es_reconstructed,
-        mute=frozenset(by_key[k] for k in MUTED_IN_RENDER),
-        unmute=frozenset(by_key[k] for k in AUDIBLE_IN_RENDER),
+        mute=frozenset(by_key[k] for k in MUTED_IN_RENDER if by_key[k] in present),
+        unmute=frozenset(by_key[k] for k in AUDIBLE_IN_RENDER if by_key[k] in present),
     )
+
+
+def _project_track_names(manifest: Manifest) -> Optional[list[str]]:
+    record = manifest.get("project")
+    names = ((record or {}).get("params") or {}).get("track_names")
+    return list(names.values()) if isinstance(names, dict) else None
 
 
 def render_step(
@@ -86,7 +106,7 @@ def render_step(
 ) -> StepResult:
     if not layout.rpp_edit.exists():
         raise RenderError(f"No hay proyecto que renderizar en {layout.rpp_edit}. Ejecuta antes el paso 'project'.")
-    plan = render_copy_plan(layout, profile)
+    plan = render_copy_plan(layout, profile, _project_track_names(manifest))
 
     def fn() -> None:
         write_render_project(layout.rpp_edit, layout.rpp_render, plan)

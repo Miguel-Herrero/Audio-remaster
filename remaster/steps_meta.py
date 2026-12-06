@@ -59,8 +59,8 @@ STEP_INFO: tuple[StepInfo, ...] = (
     StepInfo(
         key="separate",
         title="Separar voz y musica",
-        summary="Parte cada idioma en dos pistas: voces por un lado, musica y efectos por otro.",
-        safeguard=f"Es el paso lento, de varios minutos. {_NOOP}",
+        summary="Parte cada idioma en voz y fondo. Con BS-Roformer el fondo es una pista M&E; con BandIt Plus, dos: musica y efectos.",
+        safeguard=f"Es el paso lento: la UI dice antes cuanto tardara o cuantos creditos de MVSep gasta, y pide confirmacion. Cambiar de modelo vuelve a separar. {_NOOP}",
     ),
     StepInfo(
         key="align",

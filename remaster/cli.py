@@ -39,7 +39,15 @@ from .steps.remux4k import remux4k_step
 from .steps.render import REAPER_BINARY, render_step
 from .steps.retime import retime_step
 from .steps.verify import STATUS_DOUBLE_GAIN, VerifyError, build_actions, format_timecode, verify_project, write_report
-from .steps.separate import LocalSeparatorBackend, MvsepSeparatorBackend, SeparatorBackend, separate_all
+from .sep_models import SepModelError, find_sep_model
+from .steps.separate import (
+    AudioSeparatorBackend,
+    MsstBackend,
+    MvsepSeparatorBackend,
+    SeparatorBackend,
+    separate_all,
+    stems_on_disk,
+)
 from .steps_meta import step_keys
 from .msst import (
     FORMATS,
@@ -220,21 +228,55 @@ def _validate_range(from_step: str, to_step: str) -> tuple[int, int]:
     return i, j
 
 
+def resolve_sep_model(separator: str, profile: Profile, sep_model: Optional[str]):
+    """El modelo pedido, o el del perfil para ese backend."""
+    if separator not in ("local", "mvsep"):
+        raise typer.BadParameter("--separator debe ser 'local' o 'mvsep'")
+    default = (profile.local_separation if separator == "local" else profile.mvsep_separation).default_model
+    try:
+        return find_sep_model(sep_model or default, separator)
+    except SepModelError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(2) from exc
+
+
 def _build_separator_backend(
     separator: str, profile: Profile, mvsep_token: Optional[str], model_dir: Path,
+    sep_model: Optional[str] = None,
 ) -> SeparatorBackend:
+    model = resolve_sep_model(separator, profile, sep_model)
     if separator == "local":
-        return LocalSeparatorBackend(config=profile.local_separation, model_dir=model_dir)
-    if separator == "mvsep":
-        token = mvsep_token or os.environ.get("MVSEP_API_TOKEN")
-        if not token:
-            console.print(
-                "[red]Falta el token de MVSEP.[/red] Pasa --mvsep-token o define MVSEP_API_TOKEN "
-                "(nunca lo pongas en un script versionado: se filtra por el historial de shell)."
-            )
-            raise typer.Exit(1)
-        return MvsepSeparatorBackend(config=profile.mvsep_separation, api_token=token)
-    raise typer.BadParameter("--separator debe ser 'local' o 'mvsep'")
+        if model.engine == "msst":
+            repo = build_msst_repo()
+            try:
+                msst_model = find_model(msst_catalog(), model.msst_id)
+            except MsstError as exc:
+                console.print(f"[red]{exc}[/red]")
+                raise typer.Exit(1) from exc
+            return MsstBackend(model=model, repo=repo, msst_model=msst_model)
+        return AudioSeparatorBackend(model=model, model_dir=model_dir,
+                                     sample_rate=profile.local_separation.sample_rate)
+    token = mvsep_token or os.environ.get("MVSEP_API_TOKEN")
+    if not token:
+        console.print(
+            "[red]Falta el token de MVSEP.[/red] Pasa --mvsep-token o define MVSEP_API_TOKEN "
+            "(nunca lo pongas en un script versionado: se filtra por el historial de shell)."
+        )
+        raise typer.Exit(1)
+    return MvsepSeparatorBackend(model=model, api_token=token,
+                                 output_format=profile.mvsep_separation.output_format)
+
+
+def sep_timing_key(model, device: Optional[str] = None) -> str:
+    """Clave del historial de tiempos para una separacion del pipeline.
+
+    Los modelos locales de MSST comparten historial con la pestaña
+    «Separar» (es el mismo programa con el mismo modelo); el de
+    audio-separator va aparte.
+    """
+    if model.engine == "msst":
+        return key_for(model.msst_id, None, device or "cpu")
+    return key_for(f"pipeline:{model.id}", None, device or "mps")
 
 
 @app.command()
@@ -252,6 +294,10 @@ def run(
     mkvmerge_path: str = typer.Option("mkvmerge", help="Ruta a mkvmerge"),
     reaper_binary: str = typer.Option(REAPER_BINARY, help="Ruta al binario de REAPER"),
     separator: str = typer.Option("local", help="Backend de separacion: local | mvsep"),
+    sep_model: Optional[str] = typer.Option(
+        None, "--sep-model",
+        help="Modelo de separacion (ver remaster/sep_models.py); por defecto, el del perfil para ese backend",
+    ),
     mvsep_token: Optional[str] = typer.Option(None, help="Token de MVSEP (mejor usar MVSEP_API_TOKEN)"),
     model_dir: Path = typer.Option(DEFAULT_MODEL_DIR, help="Directorio de pesos del separador local"),
     title: Optional[str] = typer.Option(None, help="Titulo (metadato interno del MKV); por defecto, el de --name o el del Blu-ray"),
@@ -361,18 +407,27 @@ def run(
 
     # --- separate ---
     if runs("separate"):
-        _begin("separate", events, suffix=f" (backend={separator})")
-        backend = _build_separator_backend(separator, profile, mvsep_token, model_dir)
-        sep_outcome = separate_all(es_for_separation, layout.en_source, layout, manifest, backend, force=force)
-        _report_step("es (vocals+instrumental)", sep_outcome.es, events)
-        _report_step("en (vocals+instrumental)", sep_outcome.en, events)
-        es_vocals, es_instrumental = sep_outcome.es_vocals, sep_outcome.es_instrumental
-        en_vocals, en_instrumental = sep_outcome.en_vocals, sep_outcome.en_instrumental
+        backend = _build_separator_backend(separator, profile, mvsep_token, model_dir, sep_model)
+        _begin("separate", events, suffix=f" (backend={separator}, modelo={backend.model.id})")
+
+        def _learn(audio_seconds: float, elapsed: float) -> None:
+            if separator == "local":
+                record(MSST_TIMINGS_PATH, sep_timing_key(backend.model), audio_seconds, elapsed)
+
+        sep_outcome = separate_all(
+            es_for_separation, layout.en_source, layout, manifest, backend, force=force,
+            sample_rate=profile.local_separation.sample_rate, on_timing=_learn,
+        )
+        what = "vocals+" + "+".join(backend.model.beds)
+        _report_step(f"es ({what})", sep_outcome.es, events)
+        _report_step(f"en ({what})", sep_outcome.en, events)
+        es_stems, en_stems = sep_outcome.stems["es"], sep_outcome.stems["en"]
     else:
-        es_vocals = _expect(layout.es_vocals, "separate")
-        es_instrumental = _expect(layout.es_instrumental, "separate")
-        en_vocals = _expect(layout.en_vocals, "separate")
-        en_instrumental = _expect(layout.en_instrumental, "separate")
+        es_stems = stems_on_disk(layout, manifest, "es")
+        en_stems = stems_on_disk(layout, manifest, "en")
+        for path in (es_stems.vocals, *es_stems.bed_paths, en_stems.vocals, *en_stems.bed_paths):
+            _expect(path, "separate")
+    es_vocals, en_vocals = es_stems.vocals, en_stems.vocals
 
     if hi == STEP_ORDER.index("separate"):
         _finish(events)
@@ -415,7 +470,7 @@ def run(
     if runs("loudness"):
         _begin("loudness", events)
         loudness_result, loudness_step_result = loudness_step(
-            es_vocals, en_vocals, en_instrumental, layout, manifest, profile.loudness, align_result, force=force,
+            es_vocals, en_vocals, en_stems.bed_paths, layout, manifest, profile.loudness, align_result, force=force,
         )
         _report_step("lufs", loudness_step_result, events)
         console.print(
@@ -443,8 +498,7 @@ def run(
         _begin("project", events)
         try:
             project_result = build_project_step(
-                classified, layout, profile,
-                en_vocals, en_instrumental, es_vocals, es_instrumental,
+                classified, layout, profile, en_stems, es_stems,
                 align_result, loudness_result, manifest, force=force,
             )
         except ProjectEditedError as exc:

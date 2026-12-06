@@ -464,7 +464,10 @@ table.mini th { color: var(--fg-faint); font-weight: 500; }
               («Reconocer las fuentes») y <b>Mayús + clic</b> en «Crear el proyecto de REAPER».
               Pulsa <b>Ejecutar</b>.</p>
             <ul>
-              <li>«Separar voz y música» es el paso lento: varios minutos.</li>
+              <li>«Separar voz y música» es el paso lento. Su panel deja elegir dónde (en el Mac o
+                en MVSep) y con qué modelo, y enseña antes cuánto tardará o cuántos créditos
+                gastará; al pulsar Ejecutar pide confirmación. 🥇 BandIt Plus deja la música y
+                los efectos en dos pistas de REAPER; BS-Roformer, en una sola M&amp;E.</li>
               <li>Al acabar aparece la insignia <b>sync ↗</b>: es la gráfica del sincronizado.
                 Si no cuadra, el paso «Sincronizar» tiene un panel para calibrarlo a mano con
                 un par de puntos.</li>
@@ -519,8 +522,8 @@ table.mini th { color: var(--fg-faint); font-weight: 500; }
       <h3>¿Para qué sirve «Separar»?</h3>
       <p>Es un laboratorio aparte: pruebas modelos de separación (Bandit, Roformer, quitar ruido o
         reverberación…) sobre un audio suelto y escuchas el resultado. <b>No afecta al
-        pipeline</b>: el paso «Separar voz y música» siempre usa el modelo del perfil. Sirve para
-        decidir, o para sacar una pista mejor aislada con la que parchear un hueco en REAPER.</p>
+        pipeline</b>: el paso «Separar voz y música» tiene su propia lista corta de modelos, los que
+        sabe meter en REAPER. Sirve para decidir, o para sacar una pista mejor aislada con la que parchear un hueco en REAPER.</p>
       <p>Lo que salió de pruebas anteriores aparece en la nota de cada modelo («PROBADO…»), y
         el detalle con fechas está en <code>SH1984/pruebas-separacion.md</code>.</p>
     </section>
@@ -738,6 +741,7 @@ async function openEpisode(path) {
   if (!current) return;
   liveStates = {};
   panelCache = {};
+  sepEstimate = null;
   $('runner').style.display = '';
   $('runner-code').textContent = current.code;
   $('runner-path').textContent = current.path;
@@ -1015,8 +1019,32 @@ function wireCalibration(root) {
 /* --- separate: backend y token --- */
 let separator = 'local';
 let tokenInfo = { mvsep_token_set: false, source: '', env_path: '' };
+// Modelos del paso «separate» por backend (GET /api/sep-models) y el elegido
+// en cada uno; arranca con el del perfil de serie.
+let sepModels = null;
+const sepChoice = { local: null, mvsep: null };
+let sepEstimate = null;
+function sepModelId() {
+  const info = sepModels && sepModels[separator];
+  return sepChoice[separator] || (info && info.default) || null;
+}
+function sepModelInfo() {
+  const info = sepModels && sepModels[separator];
+  return info ? info.models.find(m => m.id === sepModelId()) : null;
+}
+async function fetchSepEstimate() {
+  const id = sepModelId();
+  if (!current || !id) return null;
+  return api(`/api/episodes/${encodeURIComponent(current.code)}/separate-estimate`
+    + `?backend=${separator}&model=${encodeURIComponent(id)}`);
+}
 function separatorHtml() {
   const needsToken = separator === 'mvsep';
+  const info = sepModels && sepModels[separator];
+  const chosen = sepModelInfo();
+  const tracks = chosen ? (chosen.beds.length > 1
+    ? 'En REAPER: voz + musica + efectos, en pistas separadas.'
+    : 'En REAPER: voz + M&E (musica y efectos juntos).') : '';
   return `
     <h4>Como separar</h4>
     <div class="row">
@@ -1026,7 +1054,15 @@ function separatorHtml() {
           <option value="mvsep" ${separator === 'mvsep' ? 'selected' : ''}>mvsep (en la nube, necesita token)</option>
         </select>
       </label>
+      ${info ? `<label>modelo
+        <select id="sep-model">
+          ${info.models.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === sepModelId() ? 'selected' : ''}>`
+            + `${escapeHtml(m.label)}${m.id === info.default ? ' · por defecto' : ''}</option>`).join('')}
+        </select>
+      </label>` : ''}
     </div>
+    ${chosen ? `<p class="hint">${escapeHtml(chosen.note)} ${tracks}</p>` : ''}
+    <p class="hint" id="sep-estimate">${sepEstimate ? '⏱ ' + escapeHtml(sepEstimate.summary) : 'calculando estimacion…'}</p>
     ${needsToken ? `
       <div class="row">
         <label>token de MVSEP
@@ -1042,7 +1078,22 @@ function separatorHtml() {
         Al ejecutar se pasa al proceso por entorno, nunca como argumento (los argumentos se ven con <code>ps</code>).</p>` : ''}`;
 }
 function wireSeparator(root) {
-  root.querySelector('#sep-backend').addEventListener('change', e => { separator = e.target.value; repaintPanel('separate'); });
+  root.querySelector('#sep-backend').addEventListener('change', e => {
+    separator = e.target.value; sepEstimate = null; repaintPanel('separate');
+  });
+  const modelSel = root.querySelector('#sep-model');
+  if (modelSel) modelSel.addEventListener('change', e => {
+    sepChoice[separator] = e.target.value; sepEstimate = null; repaintPanel('separate');
+  });
+  if (!sepEstimate) fetchSepEstimate().then(est => {
+    if (!est) return;
+    sepEstimate = est;
+    const el = root.querySelector('#sep-estimate');
+    if (el) el.textContent = '⏱ ' + est.summary;
+  }).catch(e => {
+    const el = root.querySelector('#sep-estimate');
+    if (el) el.textContent = 'sin estimacion: ' + e.message;
+  });
   const eye = root.querySelector('#sep-eye');
   if (eye) eye.addEventListener('click', () => {
     const i = root.querySelector('#sep-token');
@@ -1370,14 +1421,31 @@ function watchSepJob(jobId, onDone) {
 // ---------------------------------------------------------------- ejecucion
 $('run-cancel').addEventListener('click', () => cancelJob(runJob));
 
+/** Si el rango separa de verdad, pedir confirmacion con modelo, tiempo y
+ *  creditos: separar en local puede ser horas de CPU, y en MVSep cuesta. */
+async function confirmSeparation() {
+  const si = STEPS.findIndex(s => s.key === 'separate');
+  if (si < rangeFrom || si > rangeTo) return true;
+  let est;
+  try { est = await fetchSepEstimate(); } catch (e) { est = null; }
+  if (est) sepEstimate = est;
+  if (est && est.already_done && !$('force').checked) return true;
+  const label = (sepModelInfo() || {}).label || sepModelId() || '(modelo del perfil)';
+  return confirm(`Se va a separar con ${separator === 'mvsep' ? 'MVSep' : 'el Mac (local)'}:\n\n`
+    + `${label}\n\n`
+    + `${est ? est.summary : 'No he podido estimar cuanto tarda.'}\n\n¿Seguir?`);
+}
+
 $('run-btn').addEventListener('click', async () => {
   if (!current) return;
+  if (!(await confirmSeparation())) return;
   try {
     const { job_id } = await post('/api/run', {
       episode: current.path,
       from_step: STEPS[rangeFrom].key,
       to_step: STEPS[rangeTo].key,
       separator,
+      sep_model: sepModelId(),
       force: $('force').checked,
       final_name: finalName,
     });
@@ -1514,6 +1582,7 @@ document.addEventListener('keydown', (e) => {
 (async function boot() {
   STEPS = await api('/api/steps');
   try { tokenInfo = await api('/api/secrets'); } catch (e) {}
+  try { sepModels = await api('/api/sep-models'); } catch (e) {}
   await loadRoot();
   await loadEpisodes();
   openFromHash();
