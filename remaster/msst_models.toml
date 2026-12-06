@@ -43,7 +43,9 @@ cpu_only = true
 note = """Trabaja a 48 kHz, como el pipeline, asi que no hay remuestreo. \
 Tiene pesos por idioma: castellano, ingles y multilingue. \
 Corre en CPU a la fuerza (la arquitectura usa float64 y Metal no lo \
-soporta), asi que con audio largo tarda: para eso esta el boton de cancelar."""
+soporta), asi que con audio largo tarda: para eso esta el boton de cancelar. \
+PROBADO (dic. 2026, cortes dificiles de s03e05): se lleva parte de la voz \
+a musica y efectos. Peor que BandIt Plus. Ver SH1984/pruebas-separacion.md."""
 
   [[model.variant]]
   id = "multi"
@@ -96,7 +98,10 @@ cpu_only = true
 note = """Con metricas publicadas: DnR 11.50 de media — voz 15.64, \
 musica 9.18, efectos 9.69. Trabaja a 44.1 kHz, asi que hay remuestreo \
 desde los 48 kHz del pipeline, y se entreno solo con ingles. \
-Corre en CPU por el mismo motivo que v2."""
+Corre en CPU por el mismo motivo que v2. \
+PROBADO (dic. 2026, cortes dificiles de s03e05): el que MEJOR separa los \
+efectos de la voz, por delante de Bandit v2 y de BS-Roformer 124 bands \
+(MVSep). Ver SH1984/pruebas-separacion.md."""
 
 # --------------------------------------------------------------------------
 # Voz frente a resto

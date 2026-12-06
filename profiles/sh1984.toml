@@ -51,11 +51,17 @@ verify_item_tolerance_db = 6.0
 # embebido byte a byte en remaster/reaper/rpp.py (REAEQ_HOLMES_STATE_LINES).
 preset_name = "Holmes_1.0.1"
 
+# Que modelo separa mejor ESTA serie (pruebas a oido, con fecha):
+# SH1984/pruebas-separacion.md. A dic. 2026 gana BandIt Plus, que separa
+# mejor los efectos de la voz — pero usarlo aqui exige adaptar el paso
+# `separate` (saca speech/music/effects, no vocals/instrumental).
+
 [separation.local]
 # Por defecto del propio audio-separator (mismo default si se ejecuta sin
-# -m). Familia BS-Roformer, salida vocals/instrumental — el equivalente
-# publico mas cercano al modelo "BS Roformer ver 2025.07" que usa MVSEP.
-# Verificado con `audio-separator --list_models`: SDR vocals 12.9755.
+# -m). Familia BS-Roformer, salida vocals/instrumental — es el que MVSep
+# llama «viperx edition». El 12.9755 del nombre es la validacion de su
+# entrenamiento; en el benchmark Multisong de MVSep, comparable con el
+# resto, da SDR vocals 10.87 (ver 2025.07: 11.89; 124 bands: 12.33).
 model_filename = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
 sample_rate = 48000
 
