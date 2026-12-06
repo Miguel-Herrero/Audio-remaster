@@ -41,12 +41,29 @@ from .align import MAX_SANE_DRIFT_SLOPE, AlignResult, source_time_at
 from .loudness import LoudnessResult
 
 # Pistas que no deben sonar en el render final: el ingles hablado y el
-# fondo musical castellano (se usa el ingles, que es el bueno). Por clave
-# de pista, no por nombre — el nombre lo pone el perfil de serie.
-MUTED_IN_RENDER = {"EN_VOX", "ES_ME"}
+# fondo castellano (se usa el ingles, que es el bueno). Por clave de
+# pista, no por nombre — el nombre lo pone el perfil de serie. El fondo
+# es una pista M&E o, con BandIt Plus, dos (musica y efectos): un
+# proyecto solo tiene unas u otras, las que falten se ignoran.
+MUTED_IN_RENDER = {"EN_VOX", "ES_ME", "ES_MUSIC", "ES_FX"}
 # Y las que si o si tienen que sonar, aunque el usuario las haya muteado
 # para escuchar algo suelto y se le haya olvidado desmutearlas.
-AUDIBLE_IN_RENDER = {"ES_VOX", "EN_ME"}
+AUDIBLE_IN_RENDER = {"ES_VOX", "EN_ME", "EN_MUSIC", "EN_FX"}
+
+# Fondo (remaster/sep_models.py) -> sufijo de la clave de pista.
+BED_TRACK_SUFFIX = {"me": "ME", "music": "MUSIC", "effects": "FX"}
+
+
+def bed_track_name(profile: Profile, lang: str, kind: str) -> str:
+    attr = {"me": "me", "music": "music", "effects": "fx"}[kind]
+    return getattr(profile.tracks, f"{lang}_{attr}")
+
+
+def _beds(value) -> list[tuple[str, Path]]:
+    """Un fondo unico (Path, el de siempre) o sus partes [(kind, Path)]."""
+    if isinstance(value, (str, Path)):
+        return [("me", Path(value))]
+    return [(kind, Path(path)) for kind, path in value]
 
 
 class ProjectEditedError(RuntimeError):
@@ -187,15 +204,17 @@ def build_tracks(
     sources: ClassifiedSources,
     profile: Profile,
     en_vox_path: Path,
-    en_me_path: Path,
+    en_me_path,
     es_vox_path: Path,
-    es_me_path: Path,
+    es_me_path,
     align: AlignResult,
     loudness: LoudnessResult,
     episode_code: str,
 ) -> tuple[Track, ...]:
+    """`en_me_path`/`es_me_path`: la pista M&E (Path) o sus partes
+    [(kind, Path)] — una pista de REAPER por parte, sin mezclarlas.
+    """
     en_vox_len = _duration(en_vox_path)
-    en_me_len = _duration(en_me_path)
 
     clamped_drift = max(-MAX_SANE_DRIFT_SLOPE, min(MAX_SANE_DRIFT_SLOPE, align.drift_slope))
     needs_segments = abs(clamped_drift) * en_vox_len >= MIN_TOTAL_DRIFT_TO_SEGMENT_S
@@ -204,7 +223,6 @@ def build_tracks(
     cut_points = tuple(choose_cut_points(es_vox_path, en_vox_len)) if needs_segments else ()
 
     es_vox_items = _drift_corrected_items(es_vox_path, en_vox_len, _duration(es_vox_path), align, cut_points)
-    es_me_items = _drift_corrected_items(es_me_path, en_vox_len, _duration(es_me_path), align, cut_points)
 
     video_track = Track(
         key="VIDEO", name=profile.tracks.video, mainsend=False,
@@ -217,13 +235,21 @@ def build_tracks(
         key="EN_VOX", name=profile.tracks.en_vox, mainsend=True,
         items=(Item(position=0.0, length=en_vox_len, name=en_vox_path.name, source_file=en_vox_path),),
     )
-    en_me_track = Track(
-        key="EN_ME", name=profile.tracks.en_me, mainsend=True,
-        items=(Item(position=0.0, length=en_me_len, name=en_me_path.name, source_file=en_me_path),),
+    en_bed_tracks = tuple(
+        Track(
+            key=f"EN_{BED_TRACK_SUFFIX[kind]}", name=bed_track_name(profile, "en", kind), mainsend=True,
+            items=(Item(position=0.0, length=_duration(path), name=path.name, source_file=path),),
+        )
+        for kind, path in _beds(en_me_path)
     )
-    es_me_track = Track(
-        key="ES_ME", name=profile.tracks.es_me, mainsend=True,
-        items=es_me_items,
+    # El fondo castellano va sincronizado con ES VOX, asi que se trocea
+    # exactamente en los mismos puntos.
+    es_bed_tracks = tuple(
+        Track(
+            key=f"ES_{BED_TRACK_SUFFIX[kind]}", name=bed_track_name(profile, "es", kind), mainsend=True,
+            items=_drift_corrected_items(path, en_vox_len, _duration(path), align, cut_points),
+        )
+        for kind, path in _beds(es_me_path)
     )
 
     fx_lines = (
@@ -238,7 +264,7 @@ def build_tracks(
         fx_lines=fx_lines,
     )
 
-    return (video_track, en_vox_track, en_me_track, es_vox_track, es_me_track)
+    return (video_track, en_vox_track, *en_bed_tracks, es_vox_track, *es_bed_tracks)
 
 
 
@@ -283,19 +309,30 @@ def _guard_hand_edits(layout: EpisodeLayout, manifest: Manifest, force: bool) ->
     backup = layout.rpp_edit.with_suffix(f".RPP.bak-{stamp}")
     shutil.copy2(layout.rpp_edit, backup)
 
+def _used_track_names(profile: Profile, en_stems, es_stems) -> dict:
+    names = {k: getattr(profile.tracks, k) for k in ("video", "en_vox", "es_vox")}
+    for lang, stems in (("en", en_stems), ("es", es_stems)):
+        for kind, _ in stems.beds:
+            attr = f"{lang}_{ {'me': 'me', 'music': 'music', 'effects': 'fx'}[kind] }"
+            names[attr] = getattr(profile.tracks, attr)
+    # Mismo orden de claves que cuando el perfil solo tenia estas cinco.
+    order = ("video", "en_vox", "en_me", "es_vox", "es_me")
+    return {k: names[k] for k in order if k in names} | {k: v for k, v in names.items() if k not in order}
+
+
 def build_project_step(
     sources: ClassifiedSources,
     layout: EpisodeLayout,
     profile: Profile,
-    en_vox_path: Path,
-    en_me_path: Path,
-    es_vox_path: Path,
-    es_me_path: Path,
+    en_stems,
+    es_stems,
     align: AlignResult,
     loudness: LoudnessResult,
     manifest: Manifest,
     force: bool = False,
 ) -> StepResult:
+    """`en_stems`/`es_stems`: `remaster.steps.separate.Stems`."""
+    en_vox_path, es_vox_path = en_stems.vocals, es_stems.vocals
     params = {
         "offset_seconds": align.offset_seconds,
         "drift_slope": align.drift_slope,
@@ -306,7 +343,10 @@ def build_project_step(
         # tiene que invalidar el proyecto igual que si cambiara el numero.
         "scene_vol_points": [[p.time, p.gain, p.shape] for p in loudness.scene_vol_points],
         "reaeq_preset": profile.reaeq.preset_name,
-        "track_names": profile.tracks.__dict__,
+        # Solo los nombres de las pistas que este proyecto tiene: con un fondo
+        # M&E queda igual que antes de existir las pistas de musica/efectos,
+        # y los proyectos ya generados no se dan por desactualizados.
+        "track_names": _used_track_names(profile, en_stems, es_stems),
         # Constantes del troceado por drift: si se ajustan alguna vez, un
         # proyecto ya cacheado tiene que regenerarse, no quedarse con
         # cortes calculados con las constantes viejas.
@@ -321,7 +361,7 @@ def build_project_step(
     def fn() -> None:
         _guard_hand_edits(layout, manifest, force)
         tracks = build_tracks(
-            sources, profile, en_vox_path, en_me_path, es_vox_path, es_me_path,
+            sources, profile, en_vox_path, list(en_stems.beds), es_vox_path, list(es_stems.beds),
             align, loudness, layout.code,
         )
         edit_project = Project(
@@ -332,7 +372,7 @@ def build_project_step(
 
     return manifest.run_step(
         step_name="project",
-        input_paths=[en_vox_path, en_me_path, es_vox_path, es_me_path, layout.align_json_path],
+        input_paths=[en_vox_path, *en_stems.bed_paths, es_vox_path, *es_stems.bed_paths, layout.align_json_path],
         params=params,
         output_paths=[layout.rpp_edit],
         tool_versions={},

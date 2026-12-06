@@ -30,6 +30,28 @@
 # --------------------------------------------------------------------------
 
 [[model]]
+id = "bandit_plus"
+name = "🥇 BandIt Plus — dialogo / musica / efectos"
+model_type = "bandit"
+config = "repo:configs/config_dnr_bandit_bsrnn_multi_mus64.yaml"
+checkpoint = "repo:pretrained/bandit_plus/model_bandit_plus_dnr_sdr_11.47.chpt"
+checkpoint_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v.1.0.3/model_bandit_plus_dnr_sdr_11.47.chpt"
+stems = ["speech", "music", "effects"]
+size_mb = 142
+sample_rate = 44100
+cpu_only = true
+# Medido: 1054 s para 413 s de audio (dic. 2026, este Mac).
+speed = { cpu = { load = 5.0, rate = 2.6 } }
+note = """Con metricas publicadas: DnR 11.50 de media — voz 15.64, \
+musica 9.18, efectos 9.69. Trabaja a 44.1 kHz, asi que hay remuestreo \
+desde los 48 kHz del pipeline, y se entreno solo con ingles. \
+Corre en CPU por el mismo motivo que v2. \
+🥇 PROBADO (dic. 2026, cortes dificiles de s03e05): el que MEJOR separa los \
+efectos de la voz. BS-Roformer 124 bands (MVSep) deja en su voz unos efectos \
+22 dB por debajo de ella de media, y en algun corte casi tan fuertes como la \
+voz. Ver SH1984/pruebas-separacion.md."""
+
+[[model]]
 id = "bandit_v2"
 name = "Bandit v2 — dialogo / musica / efectos"
 model_type = "bandit_v2"
@@ -43,7 +65,9 @@ cpu_only = true
 note = """Trabaja a 48 kHz, como el pipeline, asi que no hay remuestreo. \
 Tiene pesos por idioma: castellano, ingles y multilingue. \
 Corre en CPU a la fuerza (la arquitectura usa float64 y Metal no lo \
-soporta), asi que con audio largo tarda: para eso esta el boton de cancelar."""
+soporta), asi que con audio largo tarda: para eso esta el boton de cancelar. \
+PROBADO (dic. 2026, cortes dificiles de s03e05): se lleva parte de la voz \
+a musica y efectos. Peor que BandIt Plus. Ver SH1984/pruebas-separacion.md."""
 
   [[model.variant]]
   id = "multi"
@@ -82,29 +106,13 @@ soporta), asi que con audio largo tarda: para eso esta el boton de cancelar."""
 #   ... y lo mismo con deu (aleman), cmn (mandarin) y fao (feroes),
 #   cambiando las tres apariciones del codigo de idioma.
 
-[[model]]
-id = "bandit_plus"
-name = "BandIt Plus — dialogo / musica / efectos"
-model_type = "bandit"
-config = "repo:configs/config_dnr_bandit_bsrnn_multi_mus64.yaml"
-checkpoint = "repo:pretrained/bandit_plus/model_bandit_plus_dnr_sdr_11.47.chpt"
-checkpoint_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v.1.0.3/model_bandit_plus_dnr_sdr_11.47.chpt"
-stems = ["speech", "music", "effects"]
-size_mb = 142
-sample_rate = 44100
-cpu_only = true
-note = """Con metricas publicadas: DnR 11.50 de media — voz 15.64, \
-musica 9.18, efectos 9.69. Trabaja a 44.1 kHz, asi que hay remuestreo \
-desde los 48 kHz del pipeline, y se entreno solo con ingles. \
-Corre en CPU por el mismo motivo que v2."""
-
 # --------------------------------------------------------------------------
 # Voz frente a resto
 # --------------------------------------------------------------------------
 
 [[model]]
 id = "bs_roformer_viperx"
-name = "BS-Roformer (viperx) — voz / resto"
+name = "🥈 BS-Roformer (viperx) — voz / resto"
 model_type = "bs_roformer"
 config = "repo:configs/viperx/model_bs_roformer_ep_317_sdr_12.9755.yaml"
 checkpoint = "repo:pretrained/bs_roformer/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
@@ -115,7 +123,10 @@ sample_rate = 44100
 speed = { mps = { load = 4.4, rate = 4.44 } }
 note = """El mismo modelo que usa el pipeline con `--separator local`. \
 SDR vocals 10.87. Util como referencia: lo que salga aqui es lo que \
-saldria en un episodio."""
+saldria en un episodio. \
+🥈 La medalla es de la familia BS-Roformer: lo que se probo (dic. 2026) fue \
+la version «124 bands» de MVSep (SDR 12.33), que no es publica; esta es mas \
+antigua (10.87). Deja efectos en la voz: ver SH1984/pruebas-separacion.md."""
 
 [[model]]
 id = "mel_band_roformer_kj"

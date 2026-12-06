@@ -42,12 +42,16 @@ from ..cli import (
     run_calibration,
     stats_search_dirs,
 )
+from ..doctor import run_all as doctor_run_all
 from ..msst import MsstError, MsstRepo, catalog_with_status, find_model, load_catalog
 from ..msst_timing import device_for, format_eta, speed_for
 from ..events import read_events
 from ..layout import EpisodeLayout
 from ..manifest import Manifest
 from ..reaper.render_stats import newest_render_stats
+from ..profile import load_profile
+from ..sep_estimate import estimate as estimate_separation
+from ..sep_models import SepModelError, find_sep_model, models_for
 from ..steps.project import project_hand_edited
 from ..steps_meta import STEP_INFO
 from .envfile import read_env, set_env_value
@@ -368,6 +372,89 @@ def api_steps() -> JSONResponse:
     return JSONResponse([info.as_dict() for info in STEP_INFO])
 
 
+# --------------------------------------------------------------------------
+# Ciclo de vida: lo que usa Remaster.app (ver remaster/macapp.py)
+# --------------------------------------------------------------------------
+
+@app.get("/api/health")
+def api_health() -> JSONResponse:
+    """La firma que busca el lanzador antes de abrir el navegador.
+
+    No basta con que el puerto responda: podria ser otra aplicacion, y
+    abrirla en el navegador seria peor que avisar.
+    """
+    return JSONResponse({"app": "remaster", "pid": os.getpid()})
+
+
+@app.get("/api/doctor")
+def api_doctor() -> JSONResponse:
+    """`remaster doctor`, para la guia: que falta antes de empezar."""
+    return JSONResponse([
+        {"name": c.name, "ok": c.ok, "detail": c.detail, "fix_hint": c.fix_hint}
+        for c in doctor_run_all()
+    ])
+
+
+def _running_jobs() -> list[Job]:
+    with _jobs_lock:
+        return [job for job in _jobs.values() if job.status == "running"]
+
+
+@app.post("/api/shutdown")
+def api_shutdown() -> JSONResponse:
+    """Apaga el servidor. Lanzado desde la .app, no hay Ctrl+C que valga.
+
+    Se niega con algo en marcha: los jobs van en su propio grupo de
+    procesos, asi que apagar no los mataria — seguirian sin nadie que los
+    mire ni los pueda cancelar.
+    """
+    running = _running_jobs()
+    if running:
+        raise HTTPException(409, f"hay {len(running)} tarea(s) en marcha: cancelalas o espera a que acaben")
+
+    def _stop() -> None:
+        # Un poco de margen para que la respuesta llegue al navegador.
+        time.sleep(0.3)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    threading.Thread(target=_stop, daemon=True).start()
+    return JSONResponse({"status": "stopping"})
+
+
+@app.get("/api/sep-models")
+def api_sep_models() -> JSONResponse:
+    """Los modelos con que el paso «separate» puede separar, por backend,
+    y el que usa el perfil de serie si no se elige otro."""
+    profile = load_profile()
+    return JSONResponse({
+        "local": {
+            "default": profile.local_separation.default_model,
+            "models": [m.as_dict() for m in models_for("local")],
+        },
+        "mvsep": {
+            "default": profile.mvsep_separation.default_model,
+            "models": [m.as_dict() for m in models_for("mvsep")],
+        },
+    })
+
+
+@app.get("/api/episodes/{code}/separate-estimate")
+def api_separate_estimate(code: str, model: str, backend: str = "") -> JSONResponse:
+    """Tiempo (local) o creditos (MVSep) del paso «separate» con ese modelo,
+    para confirmarlo antes de lanzar."""
+    layout = EpisodeLayout(root=_movies_dir() / code)
+    if not layout.sources.is_dir():
+        raise HTTPException(404, f"no existe el episodio {code}")
+    try:
+        sep_model = find_sep_model(model, backend or None)
+    except SepModelError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    catalog = _msst_catalog() if sep_model.engine == "msst" else None
+    return JSONResponse(estimate_separation(
+        layout, Manifest(layout.manifest_path), sep_model, catalog, MSST_TIMINGS_PATH,
+    ))
+
+
 @app.get("/api/episodes/{code}/render-stats")
 def api_render_stats(code: str) -> JSONResponse:
     return JSONResponse(_render_stats_info(EpisodeLayout(root=_movies_dir() / code)))
@@ -493,6 +580,8 @@ def api_run(payload: dict) -> JSONResponse:
         "--to", payload.get("to_step", "mux"),
         "--separator", payload.get("separator", "local"),
     ]
+    if payload.get("sep_model"):
+        args += ["--sep-model", payload["sep_model"]]
     if payload.get("force"):
         args.append("--force")
     if payload.get("final_name"):

@@ -20,6 +20,12 @@ class TrackNames:
     en_me: str
     es_vox: str
     es_me: str
+    # Con un modelo que parte el fondo en dos (BandIt Plus), musica y
+    # efectos van en pistas separadas en vez de en una «M&E».
+    en_music: str = "EN MUSIC"
+    en_fx: str = "EN FX"
+    es_music: str = "ES MUSIC"
+    es_fx: str = "ES FX"
 
 
 @dataclass(frozen=True)
@@ -59,15 +65,14 @@ class LoudnessConfig:
 
 @dataclass(frozen=True)
 class LocalSeparationConfig:
-    model_filename: str
+    # Id de remaster/sep_models.py: el que se usa si no se elige otro.
+    default_model: str
     sample_rate: int
 
 
 @dataclass(frozen=True)
 class MvsepSeparationConfig:
-    sep_type: str
-    add_opt1: str
-    add_opt2: str
+    default_model: str
     output_format: str  # "5" = FLAC 24-bit lossless (verificado en mvsep.com/en/full_api)
 
 
