@@ -1316,5 +1316,87 @@ def msst_fetch_cmd(
     console.print(f"\n[green]Listo:[/green] {ckpt_path}  ({size:.0f} MB)")
 
 
+# --------------------------------------------------------------------------
+# Comparar versiones (remaster/compare/)
+# --------------------------------------------------------------------------
+
+compare_app = typer.Typer(no_args_is_help=True, add_completion=False,
+                          help="Compara varias versiones de una pelicula: video y audio por idioma.")
+app.add_typer(compare_app, name="compare")
+
+
+def compare_default_out() -> Path:
+    """Carpeta de informes: COMPARE_OUTPUT_DIR (entorno o .env) o ~/Movies/_comparativas.
+
+    Siempre en disco local, aunque los archivos esten en un disco de red.
+    """
+    from .compare.analyze import DEFAULT_OUT
+
+    env_path = Path(__file__).resolve().parents[1] / ".env"
+    value = os.environ.get("COMPARE_OUTPUT_DIR") or read_env(env_path).get("COMPARE_OUTPUT_DIR")
+    return Path(value).expanduser() if value else DEFAULT_OUT
+
+
+@compare_app.command("probe")
+def compare_probe(
+    paths: list[str] = typer.Argument(..., help="Archivos o carpetas"),
+    as_json: bool = typer.Option(False, "--json", help="Salida en JSON"),
+) -> None:
+    """Ficha rapida de cada archivo (sin sincronizar ni medir)."""
+    import json as _json
+
+    from .compare import ff as cff
+    from .compare.langs import name as lang_name, normalize
+    from .compare.probe import collect, probe_all
+
+    cff.check_tools()
+    srcs = probe_all(collect(paths))
+    if as_json:
+        print(_json.dumps([s.to_dict() for s in srcs], ensure_ascii=False, indent=1))
+        return
+    for s in srcs:
+        video = (f"{s.width}x{s.height} {s.codec} {s.bit_depth}b {s.hdr}" if s.has_video else "solo audio")
+        print(f"{s.key}  {s.size / 1e9:6.1f} GB  {video}  {'[BLU-RAY] ' if s.bluray else ''}{s.name}")
+        for au in s.audio:
+            code = normalize(au["lang"], au.get("title"))
+            print(f"      audio {lang_name(code):14} {au['codec']} {au['channels']}ch {au.get('title', '')}")
+        for w in s.warnings:
+            print(f"      aviso: {w}")
+
+
+@compare_app.command("analyze")
+def compare_analyze(
+    paths: list[str] = typer.Argument(..., help="Archivos o carpetas (una carpeta = todas sus versiones)"),
+    name: Optional[str] = typer.Option(None, "--name", help="Nombre de la comparativa (por defecto, se deduce)"),
+    out: Optional[Path] = typer.Option(None, "--out", help="Carpeta de informes"),
+    points: int = typer.Option(8, help="Instantes de video a comparar"),
+    crops: int = typer.Option(3, help="Recortes de detalle"),
+    ref: Optional[str] = typer.Option(None, help="Version de referencia (v1, v2…)"),
+    jobs: int = typer.Option(3, help="Extracciones de fotogramas en paralelo"),
+    resync: bool = typer.Option(False, "--resync", help="Repetir la sincronizacion aunque haya cache"),
+    fresh: bool = typer.Option(False, "--fresh", help="Borrar el informe anterior con el mismo nombre"),
+    keep_frames: bool = typer.Option(False, "--keep-frames", help="Conservar los PNG a resolucion nativa"),
+    no_audio: bool = typer.Option(False, "--no-audio", help="Solo comparar el video"),
+) -> None:
+    """Comparativa completa: video (si hay dos o mas) y audio por idioma."""
+    import json as _json
+
+    from .compare.analyze import run as run_compare
+
+    result = run_compare(
+        paths, name=name, out=out or compare_default_out(), points=points, crops_n=crops, ref=ref,
+        jobs=jobs, resync=resync, fresh=fresh, keep_frames=keep_frames, with_audio=not no_audio,
+    )
+    print(_json.dumps(result, ensure_ascii=False))
+
+
+@compare_app.command("render")
+def compare_render(report_dir: Path = typer.Argument(..., help="Carpeta del informe")) -> None:
+    """Regenera index.html (p. ej. tras escribir verdict.json)."""
+    from .compare.report import render
+
+    print(render(report_dir.expanduser()))
+
+
 if __name__ == "__main__":
     app()

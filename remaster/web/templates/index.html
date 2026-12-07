@@ -145,6 +145,38 @@ label { font-size: .9rem; }
   border-radius: var(--radius); padding: .55rem .7rem; word-break: break-all;
 }
 
+/* ---------- comparar versiones ---------- */
+.cmp { display: grid; gap: 1.1rem; }
+.cmp-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 860px) { .cmp-cols { grid-template-columns: 1fr; } }
+.panel { border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--bg-raised); padding: .75rem; display: grid; gap: .6rem; min-width: 0; }
+.panel > h3 { font-size: .82rem; color: var(--fg-dim); font-weight: 550; text-transform: uppercase; letter-spacing: .05em; }
+.places { display: flex; flex-wrap: wrap; gap: .35rem; }
+.places button { font-size: .8rem; padding: .2rem .55rem; }
+.places button.remote::after { content: " · red"; color: var(--running); }
+.pathrow { display: flex; gap: .4rem; }
+.pathrow input { flex: 1; min-width: 0; font-family: var(--mono); font-size: .8rem; }
+.pathrow input.drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.browser { max-height: 360px; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--bg-sunken); }
+.entry { display: grid; grid-template-columns: 1.4rem 1fr auto; gap: .5rem; align-items: center; padding: .32rem .55rem; font-size: .84rem; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+.entry:last-child { border-bottom: 0; }
+.entry:hover { background: var(--bg-raised); }
+.entry .sz { color: var(--fg-faint); font-size: .76rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.entry.sel { background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.entry .ico { text-align: center; color: var(--fg-faint); }
+.selected { display: grid; gap: .45rem; }
+.selfile { border: 1px solid var(--line-soft); border-radius: 8px; padding: .45rem .6rem; background: var(--bg-sunken); font-size: .82rem; display: grid; gap: .2rem; }
+.selfile .top { display: flex; gap: .5rem; align-items: baseline; }
+.selfile .nm { font-family: var(--mono); font-size: .76rem; word-break: break-all; flex: 1; }
+.selfile .meta { color: var(--fg-dim); font-size: .78rem; }
+.selfile .k { font-family: var(--mono); font-weight: 600; color: var(--accent); }
+.lang-chip { display: inline-block; font-size: .72rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 .45rem; margin: .1rem .25rem .1rem 0; color: var(--fg-dim); }
+.lang-chip.comm { opacity: .6; }
+.reports { display: grid; gap: .4rem; }
+.report { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; align-items: center; border: 1px solid var(--line-soft); border-radius: 8px; padding: .5rem .7rem; background: var(--bg-raised); font-size: .86rem; }
+.report .sub { color: var(--fg-faint); font-size: .76rem; grid-column: 1; }
+.report a { grid-row: span 2; }
+
 /* ---------- guia ("Como funciona") ---------- */
 .guide { display: grid; gap: 2rem; max-width: 760px; }
 .guide h2 { font-size: 1.35rem; }
@@ -300,9 +332,9 @@ table.mini th { color: var(--fg-faint); font-weight: 500; }
   display: flex; gap: .7rem; align-items: center; flex-wrap: wrap;
 }
 .runbar .what { font-size: .85rem; color: var(--fg-dim); }
-#log-wrap { margin-top: .5rem; }
-#log-wrap summary { font-size: .82rem; color: var(--fg-dim); cursor: pointer; user-select: none; }
-#log {
+#log-wrap, #sep-log-wrap, #cmp-log-wrap { margin-top: .5rem; }
+#log-wrap summary, #sep-log-wrap summary, #cmp-log-wrap summary { font-size: .82rem; color: var(--fg-dim); cursor: pointer; user-select: none; }
+#log, #sep-log, #cmp-log {
   background: var(--bg-sunken); border: 1px solid var(--line-soft); border-radius: 8px;
   padding: .7rem .8rem; max-height: 320px; overflow-y: auto; margin-top: .5rem;
   font-family: var(--mono); font-size: .78rem; white-space: pre-wrap; color: var(--fg-dim);
@@ -334,6 +366,7 @@ table.mini th { color: var(--fg-faint); font-weight: 500; }
     <nav class="tabs">
       <button class="tab" data-view="episodes" aria-current="page">Episodios</button>
       <button class="tab" data-view="separar">Separar</button>
+      <button class="tab" data-view="comparar">Comparar</button>
       <button class="tab" data-view="guia">Cómo funciona</button>
     </nav>
     <div class="rootbox" id="rootbox">
@@ -418,6 +451,63 @@ table.mini th { color: var(--fg-faint); font-weight: 500; }
       <summary>ver salida</summary>
       <pre id="sep-log"></pre>
     </details>
+  </div>
+</div>
+
+<!-- Comparar versiones: elegir archivos (aunque esten en el disco de red) y
+     lanzar `remaster compare analyze`. El informe lo genera la CLI y se abre
+     servido desde /compare/<nombre>/. -->
+<div id="view-comparar" style="display:none">
+  <div class="cmp">
+    <p class="hint" style="margin:0">Elige varias versiones de la misma película (vídeos o audios sueltos). Se compara
+      la imagen y, para cada idioma, qué pista de audio conviene quedarse. Los archivos pueden estar en el disco
+      de red: funciona igual, solo tarda más.</p>
+    <div class="cmp-cols">
+      <div class="panel">
+        <h3>Explorar</h3>
+        <div class="places" id="cmp-places"></div>
+        <div class="pathrow">
+          <button class="ghost" id="cmp-up" title="carpeta de arriba">↑</button>
+          <input type="text" id="cmp-path" spellcheck="false" placeholder="/Volumes/… — escribe una ruta o arrastra una carpeta">
+          <span class="chip" id="cmp-remote" style="display:none">disco de red</span>
+        </div>
+        <div class="browser" id="cmp-browser"><div class="entry"><span></span><span class="hint">cargando…</span></div></div>
+        <div class="hint" style="font-size:.78rem">Clic en una carpeta para entrar; clic en un archivo para añadirlo o quitarlo.
+          «Añadir todos» suma los vídeos y audios de esta carpeta.</div>
+        <div><button class="ghost" id="cmp-addall">+ añadir todos los de esta carpeta</button></div>
+      </div>
+      <div class="panel">
+        <h3>Para comparar <span id="cmp-count"></span></h3>
+        <div class="selected" id="cmp-selected"><div class="hint">nada todavía</div></div>
+        <div><button class="ghost" id="cmp-clear">vaciar</button></div>
+      </div>
+    </div>
+
+    <div class="lab-field">
+      <label for="cmp-name">Nombre de la comparativa</label>
+      <input type="text" id="cmp-name" spellcheck="false" placeholder="se deduce de los nombres">
+    </div>
+    <div class="lab-opts">
+      <label><input type="checkbox" id="cmp-fresh"> empezar de cero (borra el informe anterior con este nombre)</label>
+      <span class="hint" id="cmp-out"></span>
+    </div>
+    <div class="lab-preview" id="cmp-preview">elige al menos dos archivos</div>
+
+    <div class="runbar">
+      <button class="primary" id="cmp-btn" disabled>Comparar</button>
+      <button class="ghost" id="cmp-cancel" style="display:none">Cancelar</button>
+      <span class="chip" id="cmp-status" style="display:none"></span>
+      <a id="cmp-open" target="_blank" rel="noopener" style="display:none">abrir el informe ↗</a>
+    </div>
+    <details id="cmp-log-wrap">
+      <summary>ver salida</summary>
+      <pre id="cmp-log"></pre>
+    </details>
+
+    <div class="panel">
+      <h3>Comparativas hechas</h3>
+      <div class="reports" id="cmp-reports"><div class="hint">ninguna todavía</div></div>
+    </div>
   </div>
 </div>
 
@@ -782,7 +872,7 @@ function paintRunnerBadges() {
 // El hash elige vista ("#/separar", "#/guia") o, con cualquier otra cosa,
 // es un codigo de episodio. Se conserva la segunda forma para que los
 // enlaces "#s03e01" que ya existan sigan abriendo lo suyo.
-const VIEWS = ['episodes', 'separar', 'guia'];
+const VIEWS = ['episodes', 'separar', 'comparar', 'guia'];
 let currentView = 'episodes';
 
 function showView(name) {
@@ -796,6 +886,7 @@ function showView(name) {
     else tab.removeAttribute('aria-current');
   });
   if (name === 'separar' && !msstModels.length) loadMsst();
+  if (name === 'comparar') loadCompare();
   if (name === 'guia') loadGuide();
 }
 
@@ -1644,12 +1735,254 @@ $('shutdown-btn').addEventListener('click', async () => {
     Puedes cerrar esta pestaña. Para volver, abre Remaster.app.</div></div>`;
 });
 
+// ---------------------------------------------------------------- comparar
+// La seleccion vive en el navegador (rutas del servidor); la ficha se pide
+// cada vez que cambia, y la comparativa la hace la CLI como un job mas.
+let cmpPath = '';
+let cmpSelected = [];        // rutas
+let cmpProbe = {};           // ruta -> ficha de /api/compare/probe
+let cmpProbeTimer = null;
+let cmpJob = null;
+let cmpTimer = null;
+let cmpLoaded = false;
+let cmpNameTouched = false;
+
+function fmtBytes(b) {
+  if (b == null) return '';
+  if (b >= 1e9) return (b / 1e9).toFixed(1) + ' GB';
+  if (b >= 1e6) return Math.round(b / 1e6) + ' MB';
+  return Math.round(b / 1e3) + ' kB';
+}
+
+async function loadCompare() {
+  if (!cmpLoaded) {
+    cmpLoaded = true;
+    try {
+      const info = await api('/api/compare/places');
+      $('cmp-out').textContent = 'informes en ' + info.out_dir;
+      const places = [...info.places, ...info.recent.map(r => ({ name: r.split('/').pop() || r, path: r, recent: true }))];
+      $('cmp-places').innerHTML = places.map(p =>
+        `<button class="ghost ${p.remote ? 'remote' : ''}" data-path="${escapeHtml(p.path)}" title="${escapeHtml(p.path)}">${p.recent ? '↺ ' : ''}${escapeHtml(p.name)}</button>`).join('');
+      const firstRemote = info.places.find(p => p.remote);
+      browseTo(info.recent[0] || (firstRemote && firstRemote.path) || info.places[0].path);
+    } catch (e) { toast(e.message, 'bad'); }
+  }
+  loadReports();
+}
+
+$('cmp-places').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-path]');
+  if (b) browseTo(b.dataset.path);
+});
+
+async function browseTo(path) {
+  try {
+    const d = await api('/api/compare/browse?path=' + encodeURIComponent(path));
+    cmpPath = d.path;
+    $('cmp-path').value = d.path;
+    $('cmp-up').disabled = !d.parent;
+    $('cmp-up').dataset.path = d.parent || '';
+    $('cmp-remote').style.display = d.remote ? '' : 'none';
+    const ico = { dir: '▸', bluray: '◉', video: '▶', audio: '♪' };
+    $('cmp-browser').innerHTML = d.entries.length ? d.entries.map(en => {
+      const media = en.kind !== 'dir';
+      const sel = cmpSelected.includes(en.path);
+      return `<div class="entry ${sel ? 'sel' : ''}" data-path="${escapeHtml(en.path)}" data-kind="${en.kind}">
+        <span class="ico">${media ? (sel ? '✓' : ico[en.kind]) : ico.dir}</span>
+        <span>${escapeHtml(en.name)}${en.kind === 'bluray' ? ' <span class="hint">(Blu-ray)</span>' : ''}</span>
+        <span class="sz">${fmtBytes(en.size)}</span></div>`;
+    }).join('') : '<div class="entry"><span></span><span class="hint">sin vídeos ni audios aquí</span></div>';
+  } catch (e) {
+    $('cmp-browser').innerHTML = `<div class="entry"><span></span><span class="warnc">${escapeHtml(e.message)}</span></div>`;
+  }
+}
+
+$('cmp-browser').addEventListener('click', (e) => {
+  const row = e.target.closest('.entry[data-path]');
+  if (!row) return;
+  if (row.dataset.kind === 'dir') { browseTo(row.dataset.path); return; }
+  toggleSelected(row.dataset.path);
+});
+$('cmp-up').addEventListener('click', () => { if ($('cmp-up').dataset.path) browseTo($('cmp-up').dataset.path); });
+$('cmp-path').addEventListener('change', (e) => browseTo(e.target.value));
+$('cmp-path').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); browseTo(e.target.value); } });
+wireDrop($('cmp-path'), (path) => browseTo(path), (name) => {
+  toast(`Tu navegador solo da el nombre («${name}»): escribe la ruta.`, 'bad');
+});
+$('cmp-addall').addEventListener('click', () => {
+  const rows = [...document.querySelectorAll('#cmp-browser .entry[data-path]')].filter(r => r.dataset.kind !== 'dir');
+  for (const r of rows) if (!cmpSelected.includes(r.dataset.path)) cmpSelected.push(r.dataset.path);
+  selectionChanged();
+});
+$('cmp-clear').addEventListener('click', () => { cmpSelected = []; selectionChanged(); });
+
+function toggleSelected(path) {
+  const i = cmpSelected.indexOf(path);
+  if (i >= 0) cmpSelected.splice(i, 1); else cmpSelected.push(path);
+  selectionChanged();
+}
+
+function paintBrowserMarks() {
+  const ico = { video: '▶', audio: '♪', bluray: '◉' };
+  document.querySelectorAll('#cmp-browser .entry[data-path]').forEach(row => {
+    if (row.dataset.kind === 'dir') return;
+    const sel = cmpSelected.includes(row.dataset.path);
+    row.classList.toggle('sel', sel);
+    row.querySelector('.ico').textContent = sel ? '✓' : ico[row.dataset.kind];
+  });
+}
+
+function selectionChanged() {
+  paintBrowserMarks();  // sin volver a pedir la carpeta: no se pierde el scroll
+  if (!cmpNameTouched) $('cmp-name').value = guessCompareName(cmpSelected);
+  paintSelected();
+  if (cmpProbeTimer) clearTimeout(cmpProbeTimer);
+  cmpProbeTimer = setTimeout(probeSelected, 350);
+}
+
+function paintSelected() {
+  $('cmp-count').textContent = cmpSelected.length ? `(${cmpSelected.length})` : '';
+  $('cmp-selected').innerHTML = cmpSelected.length ? cmpSelected.map((path, i) => {
+    const pr = cmpProbe[path];
+    let meta = '<span class="hint">leyendo ficha…</span>', langs = '';
+    if (pr) {
+      const v = pr.has_video ? `${pr.width}×${pr.height} ${escapeHtml(pr.codec)} ${escapeHtml(pr.hdr)}` : 'solo audio';
+      meta = `${v} · ${fmtBytes(pr.size)}${pr.remote ? ' · <span class="warnc">en red</span>' : ''}`;
+      langs = pr.audio.map(a => `<span class="lang-chip ${a.commentary ? 'comm' : ''}" title="${escapeHtml(a.title || '')}">${escapeHtml(a.group_name)} · ${escapeHtml(a.codec)} ${a.channels}ch${a.commentary ? ' · coment.' : ''}</span>`).join('');
+      if (pr.warnings && pr.warnings.length) langs += `<div class="warnc">${pr.warnings.map(escapeHtml).join('<br>')}</div>`;
+    }
+    return `<div class="selfile"><div class="top"><span class="k">v${i + 1}</span><span class="nm">${escapeHtml(path.split('/').pop())}</span>
+      <button class="ghost" data-remove="${escapeHtml(path)}" title="quitar">✕</button></div>
+      <div class="meta">${meta}</div><div>${langs}</div></div>`;
+  }).join('') : '<div class="hint">nada todavía</div>';
+  paintComparePreview();
+}
+
+$('cmp-selected').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-remove]');
+  if (b) toggleSelected(b.dataset.remove);
+});
+
+async function probeSelected() {
+  const pending = cmpSelected.filter(p => !cmpProbe[p]);
+  if (!pending.length) { paintSelected(); return; }
+  try {
+    const d = await post('/api/compare/probe', { paths: pending });
+    d.sources.forEach((src, i) => { cmpProbe[pending[i]] = src; });
+  } catch (e) { toast(e.message, 'bad'); }
+  paintSelected();
+}
+
+/** Mismo criterio que `guess_name` de la CLI: el prefijo comun de los nombres. */
+function guessCompareName(paths) {
+  const stems = paths.map(p => p.split('/').pop().replace(/\.[^.]+$/, '').replace(/[._]+/g, ' '));
+  if (!stems.length) return '';
+  if (stems.length === 1) return stems[0];
+  let pre = stems[0];
+  for (const n of stems.slice(1)) while (pre && !n.toLowerCase().startsWith(pre.toLowerCase())) pre = pre.slice(0, -1);
+  pre = pre.replace(/[\W_]+$/u, '');
+  return pre.length >= 4 ? pre : (paths[0].split('/').slice(-2, -1)[0] || '');
+}
+$('cmp-name').addEventListener('input', () => { cmpNameTouched = !!$('cmp-name').value; paintComparePreview(); });
+
+function paintComparePreview() {
+  const n = cmpSelected.length;
+  const probes = cmpSelected.map(p => cmpProbe[p]).filter(Boolean);
+  const videos = probes.filter(p => p.has_video).length;
+  const tracks = probes.reduce((acc, p) => acc + p.audio.filter(a => !a.commentary).length, 0);
+  const groups = {};
+  probes.forEach(p => p.audio.filter(a => !a.commentary).forEach(a => { groups[a.group_name] = (groups[a.group_name] || 0) + 1; }));
+  const remote = probes.filter(p => p.remote).length;
+  const ok = n >= 1 && (videos >= 2 || tracks >= 2);
+  $('cmp-btn').disabled = !ok || !!cmpJob;
+  if (!n) { $('cmp-preview').textContent = 'elige al menos dos archivos'; return; }
+  const parts = [];
+  parts.push(videos >= 2 ? `imagen: ${videos} vídeos` : 'imagen: no se compara (hace falta más de un vídeo)');
+  parts.push('audio: ' + (Object.keys(groups).length
+    ? Object.entries(groups).map(([g, c]) => `${g} (${c} pista${c > 1 ? 's' : ''})`).join(', ') : '—'));
+  if (remote) parts.push(`${remote} en el disco de red: irá más lento`);
+  $('cmp-preview').textContent = parts.join(' · ');
+}
+
+function cmpStatus(text, kind) {
+  const el = $('cmp-status');
+  el.style.display = '';
+  el.textContent = text;
+  el.className = 'chip ' + (kind || '');
+}
+
+$('cmp-btn').addEventListener('click', async () => {
+  try {
+    const d = await post('/api/compare/run', {
+      paths: cmpSelected, name: $('cmp-name').value.trim(), fresh: $('cmp-fresh').checked,
+    });
+    $('cmp-log').textContent = '';
+    $('cmp-open').style.display = 'none';
+    watchCompareJob(d.job_id);
+  } catch (e) { toast(e.message, 'bad'); }
+});
+$('cmp-cancel').addEventListener('click', () => cancelJob(cmpJob));
+
+function watchCompareJob(jobId) {
+  cmpJob = jobId;
+  $('cmp-btn').disabled = true;
+  $('cmp-cancel').style.display = '';
+  if (cmpTimer) clearInterval(cmpTimer);
+  cmpTimer = setInterval(async () => {
+    let data;
+    try { data = await api(`/api/jobs/${jobId}`); }
+    catch (e) { clearInterval(cmpTimer); cmpTimer = null; return; }
+    $('cmp-log').textContent = data.log;
+    $('cmp-log').scrollTop = $('cmp-log').scrollHeight;
+    if (data.status === 'running') {
+      const last = (data.log.trim().split('\n').pop() || '').replace(/^\[\s*[\d.]+s\]\s*/, '');
+      cmpStatus(`${fmtSeconds(data.seconds)} · ${last.slice(0, 70)}`, '');
+      return;
+    }
+    clearInterval(cmpTimer);
+    cmpTimer = null;
+    cmpJob = null;
+    $('cmp-cancel').style.display = 'none';
+    paintComparePreview();
+    if (data.status === 'done') {
+      cmpStatus(`listo en ${fmtSeconds(data.seconds)}`, 'ok');
+      const m = data.log.match(/\{"report":.*\}/);
+      if (m) {
+        try {
+          const dir = JSON.parse(m[0]).dir;
+          $('cmp-open').href = `/compare/${encodeURIComponent(dir.split('/').pop())}/index.html`;
+          $('cmp-open').style.display = '';
+        } catch (e) {}
+      }
+      toast('Comparativa lista.', 'ok');
+      loadReports();
+    } else if (data.status === 'cancelled') {
+      cmpStatus('cancelado: al repetir, sigue donde iba', '');
+    } else {
+      cmpStatus('error', 'bad');
+      toast('Ha fallado. Mira la salida.', 'bad');
+      $('cmp-log-wrap').open = true;
+    }
+  }, 1200);
+}
+
+async function loadReports() {
+  try {
+    const d = await api('/api/compare/reports');
+    $('cmp-reports').innerHTML = d.reports.length ? d.reports.map(r => `
+      <div class="report"><span><b>${escapeHtml(r.name)}</b></span>
+        <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener">abrir ↗</a>
+        <span class="sub">${escapeHtml(r.created.replace('T', ' ').slice(0, 16))} · ${r.files} archivos${r.languages.length ? ' · ' + r.languages.map(escapeHtml).join(', ') : ''}${r.freed_bytes ? ' · sobran ' + fmtBytes(r.freed_bytes) : ''}</span></div>`).join('')
+      : '<div class="hint">ninguna todavía</div>';
+  } catch (e) {}
+}
+
 // ---------------------------------------------------------------- atajos
 document.addEventListener('keydown', (e) => {
   const separar = currentView === 'separar';
-  if (e.key === 'Escape') { cancelJob(separar ? sepJob : runJob); return; }
+  if (e.key === 'Escape') { cancelJob(currentView === 'comparar' ? cmpJob : separar ? sepJob : runJob); return; }
   if (e.target.matches('input, select, textarea')) return;
-  if (currentView === 'guia') return;
+  if (currentView === 'guia' || currentView === 'comparar') return;
   if (e.key === 'Enter') {
     if (separar) { if (!$('sep-btn').disabled) $('sep-btn').click(); }
     else if (current && !$('run-btn').disabled) $('run-btn').click();

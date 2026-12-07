@@ -1,0 +1,154 @@
+"""Pestaña «Comparar» de la UI: explorador de carpetas, ficha, lanzar el job e
+informes (remaster/web/app.py).
+
+El explorador existe porque el navegador no da la ruta real de un fichero
+elegido; la protección importante es que servir el informe no permita leer
+nada fuera de la carpeta de informes.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastapi import HTTPException
+
+from remaster.web import app as web
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    monkeypatch.setattr(web, "_PREFS_PATH", tmp_path / "prefs.json")
+    monkeypatch.setenv("COMPARE_OUTPUT_DIR", str(tmp_path / "informes"))
+    monkeypatch.setattr(web, "_network_mounts", lambda: [(str(tmp_path / "red"), "smbfs")])
+
+
+def _payload(response):
+    return json.loads(response.body)
+
+
+def _touch(path, size=10):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\0" * size)
+    return path
+
+
+def test_browse_lists_folders_first_and_only_media(tmp_path):
+    d = tmp_path / "pelis"
+    (d / "Star Wars").mkdir(parents=True)
+    _touch(d / "b.mkv")
+    _touch(d / "a.flac")
+    _touch(d / "notas.txt")
+    _touch(d / ".oculto.mkv")
+    data = _payload(web.api_compare_browse(str(d)))
+    assert [e["name"] for e in data["entries"]] == ["Star Wars", "a.flac", "b.mkv"]
+    assert [e["kind"] for e in data["entries"]] == ["dir", "audio", "video"]
+    assert data["parent"] == str(tmp_path)
+    assert data["remote"] is False
+
+
+def test_browse_marks_bluray_folders(tmp_path):
+    (tmp_path / "Disco" / "BDMV").mkdir(parents=True)
+    data = _payload(web.api_compare_browse(str(tmp_path)))
+    assert data["entries"][0]["kind"] == "bluray"
+
+
+def test_browse_knows_the_network_share(tmp_path):
+    (tmp_path / "red" / "downloads").mkdir(parents=True)
+    data = _payload(web.api_compare_browse(str(tmp_path / "red" / "downloads")))
+    assert data["remote"] is True
+
+
+def test_browse_a_missing_share_says_so():
+    with pytest.raises(HTTPException) as exc:
+        web.api_compare_browse("/Volumes/no-montado/x")
+    assert "montado" in exc.value.detail
+
+
+def test_browse_accepts_a_dropped_file_url(tmp_path):
+    d = tmp_path / "con espacio"
+    _touch(d / "a.mkv")
+    data = _payload(web.api_compare_browse("file://" + str(d).replace(" ", "%20")))
+    assert data["path"] == str(d)
+
+
+def test_probe_needs_paths():
+    with pytest.raises(HTTPException):
+        web.api_compare_probe({"paths": []})
+
+
+def test_probe_reports_a_missing_file_as_400(tmp_path):
+    with pytest.raises(HTTPException) as exc:
+        web.api_compare_probe({"paths": [str(tmp_path / "no.mkv")]})
+    assert exc.value.status_code == 400
+
+
+def test_run_builds_the_cli_command_and_remembers_the_folder(tmp_path, monkeypatch):
+    a = _touch(tmp_path / "pelis" / "a.mkv")
+    b = _touch(tmp_path / "pelis" / "b.mkv")
+    seen = {}
+
+    def fake_start(episode, command, with_events=False, kind="pipeline"):
+        seen.update(command=command, kind=kind)
+        return web.JSONResponse({"job_id": "x"})
+
+    monkeypatch.setattr(web, "_start_job", fake_start)
+    data = _payload(web.api_compare_run({"paths": [str(a), str(b)], "name": "Peli (2000)", "fresh": True}))
+    assert data["job_id"] == "x"
+    assert data["slug"] == "peli-2000"
+    assert seen["kind"] == "compare"
+    cmd = seen["command"]
+    assert cmd[:4] == ["compare", "analyze", str(a), str(b)]
+    assert cmd[cmd.index("--out") + 1] == str(tmp_path / "informes")
+    assert "--fresh" in cmd and cmd[cmd.index("--name") + 1] == "Peli (2000)"
+    assert web._load_prefs()["compare_recent"] == [str(tmp_path / "pelis")]
+
+
+def test_run_refuses_missing_files(tmp_path):
+    with pytest.raises(HTTPException) as exc:
+        web.api_compare_run({"paths": [str(tmp_path / "no.mkv")]})
+    assert "no existe" in exc.value.detail
+
+
+def test_reports_are_listed_newest_first(tmp_path):
+    out = tmp_path / "informes"
+    for slug, created in (("vieja", "2026-01-01T10:00:00"), ("nueva", "2026-12-01T10:00:00")):
+        (out / slug).mkdir(parents=True)
+        (out / slug / "data.json").write_text(json.dumps({
+            "name": slug, "created": created, "sources": [{}, {}],
+            "plan": {"languages": [{"name": "Castellano"}], "freed_bytes": 5}}))
+    (out / "a-medias").mkdir()  # sin data.json: comparativa interrumpida
+    data = _payload(web.api_compare_reports())
+    assert [r["slug"] for r in data["reports"]] == ["nueva", "vieja"]
+    assert data["reports"][0]["url"] == "/compare/nueva/index.html"
+    assert data["reports"][0]["languages"] == ["Castellano"]
+
+
+def test_report_files_are_served(tmp_path):
+    f = _touch(tmp_path / "informes" / "peli" / "audio" / "v1.a0_1.m4a")
+    assert web.compare_report_file("peli", "audio/v1.a0_1.m4a").path == f.resolve()
+
+
+@pytest.mark.parametrize("slug,rest", [
+    ("..", "prefs.json"),
+    ("peli", "../../prefs.json"),
+    ("peli", ".work/audio/state.json"),
+])
+def test_report_files_cannot_escape(tmp_path, slug, rest):
+    _touch(tmp_path / "prefs.json")
+    _touch(tmp_path / "informes" / "peli" / ".work" / "audio" / "state.json")
+    with pytest.raises(HTTPException):
+        web.compare_report_file(slug, rest)
+
+
+def test_network_mounts_parse_macos_and_linux(monkeypatch):
+    class R:
+        stdout = ("//miguel@192.168.1.80/minipc-data on /Volumes/minipc-data (smbfs, nodev, nosuid)\n"
+                  "/dev/disk3s1 on / (apfs, local, journaled)\n"
+                  "nas:/export on /mnt/nas type nfs4 (rw,relatime)\n")
+    monkeypatch.setattr(web.subprocess, "run", lambda *a, **k: R())
+    monkeypatch.undo()  # quita también el _network_mounts falso del fixture
+    monkeypatch.setattr(web.subprocess, "run", lambda *a, **k: R())
+    assert web._network_mounts() == [("/Volumes/minipc-data", "smbfs"), ("/mnt/nas", "nfs4")]
+    assert web._is_remote("/Volumes/minipc-data/downloads/x.mkv", web._network_mounts())
+    assert not web._is_remote("/Volumes/minipc-data2/x.mkv", web._network_mounts())

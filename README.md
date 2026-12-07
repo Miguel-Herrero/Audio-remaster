@@ -162,6 +162,43 @@ del catalogo que trabaja nativamente a 48 kHz.
 lo soporta, asi que con audio largo tarda. Para eso esta el boton de cancelar,
 que ademas mata el arbol de procesos entero y no solo el hijo directo.
 
+## Comparar versiones
+
+La pestana **Comparar** (y `remaster compare`) es para cuando tienes varias
+descargas de la misma pelicula y quieres saber **con que video quedarte y que
+pista de audio de cada idioma**. Viene de la herramienta `video-compare` y le
+anade la comparacion de audio.
+
+- Eliges los archivos con un explorador de carpetas del propio servidor (el
+  navegador no da la ruta real de un fichero). Pueden estar en un **disco de
+  red** montado (p. ej. el mini-pc por SMB en `/Volumes/minipc-data`): funciona
+  igual, solo que tarda mas. Valen videos y audios sueltos (`.flac`, `.ac3`,
+  `.dts`, `.mka`…).
+- **Video** (si hay dos o mas): sincronizacion por contenido aunque las
+  ediciones tengan metraje distinto, metricas de detalle, grano y bloques, y un
+  comparador de fotogramas y recortes.
+- **Audio por idioma**: en 6 fragmentos de 30 s en los mismos instantes de la
+  pelicula mide loudness (BS.1770), true peak, recortes, hasta donde llegan los
+  agudos y si hay un corte de codec con perdida (un «sin perdida» que viene de un
+  AC-3 se delata), canales mudos o 5.1 sintetico. Agrupa las pistas en
+  **misma mezcla** (quedate la mejor) o **versiones distintas** (otro doblaje o
+  mezcla: decide tu oido), con clips para escucharlas A/B sin perder la escena.
+- **Que quedarse**: mejor video, mejor pista de cada idioma, el desfase para
+  unirla con `mkvmerge --sync` si esta en otro archivo, y que archivos sobran.
+
+Los informes van a `~/Movies/_comparativas/<nombre>/` (o a
+`COMPARE_OUTPUT_DIR` en el `.env`), siempre en disco local. Si se corta (p. ej.
+se desmonta el disco de red), repetir la comparativa sigue donde iba.
+
+```bash
+remaster compare probe "/Volumes/minipc-data/downloads/complete/Pelicula"
+remaster compare analyze peli.1080p.mkv peli.2160p.mkv castellano.flac --name "Pelicula (1999)"
+```
+
+Para que la comparativa lea los archivos en local, se puede ejecutar la UI en
+la maquina donde estan (`remaster ui --host 0.0.0.0`) y abrirla desde el Mac:
+las rutas del explorador son las de esa maquina.
+
 ## Desarrollo
 
 ```bash

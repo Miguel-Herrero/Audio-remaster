@@ -1,11 +1,11 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12, <3.14"
 resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin'",
-    "(python_full_version >= '3.13' and platform_machine != 'arm64') or (python_full_version >= '3.13' and sys_platform != 'darwin')",
+    "python_full_version >= '3.13' and (platform_machine != 'arm64' or sys_platform != 'darwin')",
     "python_full_version < '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin'",
-    "(python_full_version < '3.13' and platform_machine != 'arm64') or (python_full_version < '3.13' and sys_platform != 'darwin')",
+    "python_full_version < '3.13' and (platform_machine != 'arm64' or sys_platform != 'darwin')",
 ]
 
 [[package]]
@@ -1463,6 +1463,7 @@ dependencies = [
 audio = [
     { name = "matplotlib" },
     { name = "numpy" },
+    { name = "pillow" },
     { name = "pyloudnorm" },
     { name = "scipy" },
     { name = "soundfile" },
@@ -1487,6 +1488,7 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'ui'", specifier = ">=0.110" },
     { name = "matplotlib", marker = "extra == 'audio'", specifier = ">=3.8" },
     { name = "numpy", marker = "extra == 'audio'", specifier = ">=1.26" },
+    { name = "pillow", marker = "extra == 'audio'", specifier = ">=10.0" },
     { name = "pyloudnorm", marker = "extra == 'audio'", specifier = ">=0.1.1" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },

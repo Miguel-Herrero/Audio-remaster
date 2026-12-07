@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__TITLE__ · comparativa</title>
+<style>
+/* Mesa de comparación: qué quedarse, visor sincronizado, audio por idioma, métricas, ficha y montaje.
+   Sin fuentes ni recursos remotos: el informe se abre sin red, desde el disco o desde la UI. */
+:root{
+  --bg:#f2f1ed; --panel:#fff; --fg:#1b1a17; --muted:#68645b; --line:#dcd8cf; --accent:#c8961e;
+  --v1:#b0391c; --v2:#1e7a8c; --v3:#8a5a2b; --v4:#5b4bb7; --v5:#2b8a3e; --v6:#c2255c;
+  --good:#2b8a3e; --warn:#a86b00; --bad:#c92a2a;
+  --display:-apple-system,BlinkMacSystemFont,"Avenir Next Condensed","Helvetica Neue",system-ui,sans-serif;
+  --body:-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f0f0d;--panel:#1a1916;--fg:#eceae4;--muted:#a29d92;--line:#33312c;--accent:#f0c24b;--v1:#ff7d5c;--v2:#4fc3d6;--v3:#d39a62;--v4:#9d8cff;--v5:#69db7c;--v6:#f783ac;--good:#69db7c;--warn:#fcc419;--bad:#ff8787;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f0f0d;--panel:#1a1916;--fg:#eceae4;--muted:#a29d92;--line:#33312c;--accent:#f0c24b;--v1:#ff7d5c;--v2:#4fc3d6;--v3:#d39a62;--v4:#9d8cff;--v5:#69db7c;--v6:#f783ac;--good:#69db7c;--warn:#fcc419;--bad:#ff8787;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px}
+img{max-width:100%}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:34px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:clamp(28px,4.4vw,42px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;font-weight:700}
+h3{font-size:17px}
+.eyebrow{font:500 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.lede{color:var(--muted);max-width:72ch;margin:10px 0 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;display:grid;gap:6px;align-content:start;min-width:0}
+.card p{margin:0;color:var(--muted);font-size:14.5px}
+.pill{justify-self:start;font:600 11px var(--mono);letter-spacing:.06em;padding:2px 8px;border-radius:99px;border:1px solid currentColor;text-transform:uppercase}
+.keep{color:var(--good)}.optional{color:var(--warn)}.delete{color:var(--bad)}.info{color:var(--muted)}
+.tag{font:500 12px var(--mono)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vbtn{font:600 13px var(--mono);padding:8px 12px;border-radius:5px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer;display:flex;gap:8px;align-items:center;text-align:left}
+.vbtn kbd{font:500 11px var(--mono);border:1px solid var(--line);border-radius:3px;padding:0 5px;color:var(--muted)}
+.vbtn[aria-pressed="true"]{border-color:var(--cur);box-shadow:inset 0 -3px 0 var(--cur)}
+.modes{display:flex;gap:6px;margin-left:auto}
+.mode{font:500 12px var(--mono);padding:6px 10px;border-radius:5px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+.mode[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.viewer{display:grid;gap:12px}
+.stage{position:relative;background:#000;border-radius:6px;overflow:hidden;aspect-ratio:2.35/1;max-width:100%}
+.stage.crop{aspect-ratio:16/9}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.badge{position:absolute;left:10px;top:10px;font:600 13px var(--mono);background:rgba(0,0,0,.72);color:#fff;padding:4px 10px;border-radius:4px;border-left:4px solid var(--cur,#fff)}
+.strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.thumb{flex:0 0 auto;width:150px;border:2px solid transparent;border-radius:5px;padding:0;background:none;cursor:pointer;text-align:left;color:var(--fg)}
+.thumb img{width:100%;aspect-ratio:2.35/1;object-fit:cover;border-radius:3px;display:block}
+.thumb.crop img{aspect-ratio:16/9}
+.thumb span{display:block;font:500 11px var(--mono);color:var(--muted);padding:3px 2px}
+.thumb[aria-current="true"]{border-color:var(--accent)}
+.note{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px;font-size:14.5px;color:var(--muted)}
+.note b{color:var(--fg)}
+.hint{color:var(--muted);font-size:14px;margin:0}
+.tablebox{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:14px}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+thead th{font:600 13px var(--mono)}
+tbody th{font-weight:600;color:var(--muted);white-space:nowrap;width:160px}
+td{font-variant-numeric:tabular-nums}
+tr:last-child td,tr:last-child th{border-bottom:0}
+tr.best td{background:color-mix(in oklab,var(--good) 8%,transparent)}
+.file{font:400 11px var(--mono);color:var(--muted);word-break:break-all}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;min-width:80px}
+.bar i{display:block;height:100%;background:var(--cur)}
+ul.obs{display:grid;gap:8px;margin:0;padding-left:20px;max-width:80ch}
+.flag{color:var(--warn);font-size:13px;display:block}
+.sources{display:grid;gap:4px;font-size:14px}.sources a{color:var(--fg)}
+.plan{display:grid;gap:10px}
+.plan-row{display:grid;grid-template-columns:150px 1fr;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px;align-items:start}
+.plan-row .what{font:600 13px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.plan-row .main{font-weight:600}
+.plan-row .sub{color:var(--muted);font-size:14px}
+.chip{display:inline-block;font:500 11.5px var(--mono);border:1px solid var(--line);border-radius:99px;padding:1px 8px;margin:2px 4px 2px 0;color:var(--muted)}
+.chip.k{color:var(--cur);border-color:var(--cur)}
+.lang{display:grid;gap:12px}
+.mixes{display:flex;flex-wrap:wrap;gap:8px}
+.mix{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13.5px}
+.player{display:grid;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.player .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.player button.play{font:600 13px var(--mono);padding:8px 14px;border-radius:5px;border:1px solid var(--fg);background:var(--fg);color:var(--bg);cursor:pointer;min-width:7.5em}
+.player progress{flex:1;min-width:160px;height:8px;accent-color:var(--accent)}
+.t-num{font:500 12px var(--mono);color:var(--muted);min-width:8ch}
+@media (max-width:640px){.modes{margin-left:0}.plan-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+const D=/*__DATA__*/null;
+const V=D.verdict||{};
+const A=D.audio||null;
+const P=D.plan||{languages:[],files:[]};
+const COLORS=["--v1","--v2","--v3","--v4","--v5","--v6"];
+const S=D.sources.map((s,i)=>Object.assign(s,{color:`var(${COLORS[i%6]})`,label:(V.labels&&V.labels[s.key])||s.label}));
+const byKey=Object.fromEntries(S.map(s=>[s.key,s]));
+const TR=Object.fromEntries(((A&&A.tracks)||[]).map(t=>[t.id,t]));
+const esc=x=>String(x??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const hms=s=>{s=Math.round(s||0);return Math.floor(s/3600)+":"+String(Math.floor(s%3600/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")};
+const gb=b=>(b/1e9).toLocaleString("es-ES",{maximumFractionDigits:1})+" GB";
+const num=(x,d=1)=>x==null?"—":Number(x).toLocaleString("es-ES",{maximumFractionDigits:d,minimumFractionDigits:d});
+const VS=S.filter(s=>s.has_video!==false&&s.width);
+const ref=byKey[D.ref];
+const order=(V.order&&V.order.filter(k=>byKey[k]))||[...VS].sort((a,b)=>((D.metrics[a.key]||{}).rank||99)-((D.metrics[b.key]||{}).rank||99)).map(s=>s.key);
+const hasViewer=Object.keys(D.images.full||{}).length>0;
+const keyChip=k=>`<span class="chip k" style="--cur:${byKey[k].color}">${esc(k)}</span>`;
+const trackName=id=>{const t=TR[id];if(!t)return esc(id);return `${keyChip(t.key)}<b>${esc(t.desc||t.codec)}</b>${t.title?` <span class="hint">«${esc(t.title)}»</span>`:""}`};
+const app=document.getElementById("app");
+
+function planHTML(){
+  if(V.cards&&V.cards.length)return"";
+  const rows=[];
+  if(P.video){const s=byKey[P.video],m=D.metrics[P.video]||{};
+    rows.push(`<div class="plan-row"><div class="what">Vídeo</div><div><div class="main">${keyChip(P.video)}${esc(s.label)}</div><div class="sub">${s.width}×${s.height} · ${esc(s.hdr)}${m.score!=null?` · ${num(m.score,0)} puntos en el ranking de imagen`:""}${VS.length<2?" · única versión con vídeo":""}</div></div></div>`)}
+  for(const l of P.languages){
+    let sub=(l.reasons||[]).map(esc).join(" · ");
+    if(!l.same_file_as_video&&P.video){
+      const r=l.remux;let how="";
+      if(r&&r.ms!=null&&r.constant)how=`para unirlo al vídeo de ${esc(P.video)}: <b>desfase ${r.ms>=0?"+":""}${r.ms} ms</b> (mkvmerge <code>--sync ID:${r.ms}</code>)`;
+      else if(r&&r.note)how=`para unirlo al vídeo de ${esc(P.video)}: ${esc(r.note)}`;
+      else how=`está en otro archivo que el vídeo; no he podido medir el desfase`;
+      sub+=(sub?"<br>":"")+how;
+    }
+    const alts=(l.alternatives||[]).map(a=>`<div class="sub">Otra versión distinta: ${trackName(a.track)} — escúchalas abajo para elegir.</div>`).join("");
+    rows.push(`<div class="plan-row"><div class="what">${esc(l.name)}</div><div><div class="main">${trackName(l.track)}</div><div class="sub">${sub}</div>${alts}</div></div>`);
+  }
+  const drop=P.files.filter(f=>!f.keep);
+  const files=P.files.map(f=>`<div class="sub">${keyChip(f.key)}${esc(byKey[f.key].label)} · ${gb(f.size)} — ${f.keep?"<span class='keep'>quédatelo</span> ("+f.for.map(esc).join(", ")+")":"<span class='delete'>prescindible</span>"}</div>`).join("");
+  rows.push(`<div class="plan-row"><div class="what">Archivos</div><div>${files}${drop.length?`<div class="main" style="margin-top:6px">Borrando los prescindibles liberas ${gb(P.freed_bytes)}.</div>`:""}</div></div>`);
+  return `<section class="plan"><h2>Qué quedarse</h2><p class="hint" style="margin:-4px 0 4px">Recomendación automática con las métricas. Entre doblajes o mezclas distintas decide tu oído (y si es el doblaje original); compáralos en «Audio por idioma».</p>${rows.join("")}</section>`;
+}
+
+function cardsHTML(){
+  if(V.cards&&V.cards.length){
+    const lab={keep:"Quédatela",optional:"Opcional",delete:"Borrar",info:"Nota"};
+    return `<section><h2>Veredicto</h2>${V.summary?`<p class="lede" style="margin:0 0 14px">${esc(V.summary)}</p>`:""}<div class="cards">${V.cards.map(c=>{const s=byKey[c.key];return `<div class="card"><span class="pill ${esc(c.status)}">${esc(c.badge||lab[c.status]||c.status)}</span><span class="tag" style="color:${s?s.color:"inherit"}">${esc(s?s.label:c.key)}${s?" · "+gb(s.size):""}</span><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></div>`}).join("")}</div></section>`;
+  }
+  if(!Object.keys(D.metrics).length)return"";
+  return `<section><h2>Ranking de imagen</h2><p class="hint" style="margin:-4px 0 12px">Orientativo, calculado solo con métricas de imagen.</p><div class="cards">${order.map(k=>{const s=byKey[k],m=D.metrics[k]||{};return `<div class="card"><span class="pill info">#${m.rank||"—"} · ${num(m.score,0)} puntos</span><span class="tag" style="color:${s.color}">${esc(s.label)}</span><h3>${s.width}×${s.height} · ${esc(s.hdr)}</h3><p>${gb(s.size)} · ${s.video_bitrate?num(s.video_bitrate/1e6)+" Mbps":"bitrate desconocido"}</p>${(m.flags||[]).map(f=>`<span class="flag">⚠ ${esc(f)}</span>`).join("")}</div>`}).join("")}</div></section>`;
+}
+
+function viewerHTML(){
+  if(!hasViewer)return"";
+  return `<section class="viewer"><div><h2>Comparador de imagen</h2><p class="hint">Teclas <b>1</b>–<b>${order.length}</b> para cambiar de versión sobre la misma imagen; <b>←</b> <b>→</b> para cambiar de escena.</p></div>
+  <div class="controls">${order.map((k,i)=>`<button class="vbtn" id="vb-${k}" data-k="${k}" style="--cur:${byKey[k].color}"><kbd>${i+1}</kbd>${esc(byKey[k].label)}</button>`).join("")}
+  <div class="modes"><button class="mode" id="m-crop" data-m="crop">Recortes de detalle</button><button class="mode" id="m-full" data-m="full">Fotograma completo</button></div></div>
+  <div class="stage crop" id="stage"><img id="shot" alt=""><span class="badge" id="badge"></span></div>
+  <div class="strip" id="strip"></div><div class="note" id="cap"></div></section>`;
+}
+
+// ---------------------------------------------------------------- audio por idioma
+function audioHTML(){
+  if(!A||!A.groups||!A.groups.length)return"";
+  const comm=A.tracks.filter(t=>t.commentary);
+  const parts=A.groups.map((g,gi)=>{
+    const rows=g.ranking.map((id,i)=>{const t=TR[id],m=t.m||{};
+      const fl=(m.flags||[]).map(f=>`<span class="flag">⚠ ${esc(f)}</span>`).join("");
+      const ch=!m.dual_mono&&m.effective_channels!=null&&m.effective_channels<((t.channels||0)-(t.channels>2?1:0))?` <span class="hint">(${m.effective_channels} con contenido)</span>`:"";
+      return `<tr class="${id===g.best?"best":""}"><td>${i+1}</td><td>${keyChip(t.key)}<span class="file">${esc(byKey[t.key].label)}</span></td><td><b>${esc(t.desc)}</b>${ch}${m.dual_mono?' <span class="hint">(mono en los dos canales)</span>':""}${t.title?`<br><span class="hint">«${esc(t.title)}»</span>`:""}</td><td>${num(m.lufs)}</td><td>${num(m.lra)}</td><td>${num(m.true_peak_db)}</td><td>${m.bandwidth_hz?num(m.bandwidth_hz/1000)+" kHz":"—"}${m.cutoff_hz?`<br><span class="hint">corte a ${num(m.cutoff_hz/1000)}</span>`:""}</td><td>${fl||"—"}</td></tr>`}).join("");
+    const mixes=g.dubs.map((dub,di)=>{
+      const inner=g.mixes.filter(mx=>mx.every(x=>dub.includes(x)));
+      const label=g.dubs.length>1?`Versión ${String.fromCharCode(65+di)}`:"Una sola versión";
+      return `<div class="mix"><b>${label}</b>: ${inner.map(mx=>mx.map(id=>keyChip(TR[id].key)+esc(id.split(".")[1])).join(" = ")).join(" · ")}</div>`}).join("");
+    const pairs=g.pairs.length?`<details><summary class="hint">Parecido entre pistas</summary><ul class="obs" style="margin-top:8px">${g.pairs.map(p=>`<li>${esc(p.a)} ~ ${esc(p.b)}: <b>${esc(p.relation)}</b> (${num(p.corr*100,0)} %)</li>`).join("")}</ul></details>`:"";
+    return `<div class="lang"><h3>${esc(g.name)}</h3>
+      <div class="tablebox"><table><thead><tr><th>#</th><th>Archivo</th><th>Pista</th><th>LUFS</th><th>LRA</th><th>Pico (dBTP)</th><th>Agudos hasta</th><th>Avisos</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="mixes">${mixes}</div>${pairs}${playerHTML(g,gi)}</div>`;
+  }).join("");
+  const c=comm.length?`<p class="hint">Pistas de comentarios (no se comparan): ${comm.map(t=>keyChip(t.key)+esc(t.desc)+(t.title?" «"+esc(t.title)+"»":"")).join(", ")}.</p>`:"";
+  const notes=Object.entries(A.mappings||{}).filter(([k,m])=>m.note).map(([k,m])=>`<li>${keyChip(k)}${esc(m.note)}</li>`).join("");
+  return `<section><h2>Audio por idioma</h2><p class="hint" style="margin:-4px 0 12px">Medido en ${A.anchors.length} fragmentos de 30 s en los mismos instantes de la película. «Misma mezcla» = el mismo audio aunque cambie el códec: quédate la de mejor calidad. «Versión A / B» = doblajes o mezclas distintos.</p>${notes?`<ul class="obs" style="margin-bottom:12px">${notes}</ul>`:""}<div style="display:grid;gap:30px">${parts}</div>${c}</section>`;
+}
+
+function playerHTML(g,gi){
+  const ids=g.ranking.filter(id=>Object.keys(TR[id].clips||{}).length);
+  if(!ids.length)return"";
+  const frags=(A.clip_anchors||[]).filter(k=>ids.some(id=>(TR[id].clips||{})[k]));
+  if(!frags.length)return"";
+  return `<div class="player" data-g="${gi}"><div class="row"><b>Escuchar</b><span class="hint">cambia de pista sin perder la escena · teclas <b>A</b>/<b>S</b> (anterior/siguiente pista) y espacio, con el ratón encima</span></div>
+    <div class="row">${ids.map(id=>`<button class="vbtn" data-t="${id}" style="--cur:${byKey[TR[id].key].color}">${esc(TR[id].key)} · ${esc(TR[id].desc)}</button>`).join("")}</div>
+    <div class="row"><button class="play">▶ Reproducir</button><progress value="0" max="1"></progress><span class="t-num">0:00</span>
+    ${frags.map(k=>`<button class="mode" data-f="${k}">${hms(A.anchors[k])}</button>`).join("")}</div>
+    <audio preload="auto"></audio></div>`;
+}
+
+function wirePlayers(){
+  document.querySelectorAll(".player").forEach(el=>{
+    const g=A.groups[+el.dataset.g],off=g.clip_offsets||{},anchor=g.clip_anchor;
+    const au=el.querySelector("audio"),play=el.querySelector(".play"),bar=el.querySelector("progress"),tn=el.querySelector(".t-num");
+    const btns=[...el.querySelectorAll("[data-t]")],fbtns=[...el.querySelectorAll("[data-f]")];
+    let cur=btns[0].dataset.t,frag=fbtns[0].dataset.f,scene=null;
+    const base=(id,k)=>((off[id]||{}).base||{})[k]||0;
+    const lag=(id,k)=>((off[id]||{}).lags||{})[k];
+    // posición de escena = segundo en el clip de la pista ancla
+    const toTrack=(p,id)=>p-base(anchor,frag)+base(id,frag)+(lag(id,frag)||0);
+    const toScene=(t,id)=>t-base(id,frag)-(lag(id,frag)||0)+base(anchor,frag);
+    function paint(){btns.forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===cur));fbtns.forEach(b=>b.setAttribute("aria-pressed",b.dataset.f===frag));
+      const missing=lag(cur,frag)===undefined&&cur!==anchor;tn.title=missing?"sin alinear en este fragmento":"";}
+    function load(id,keepPlaying){
+      const file=(TR[id].clips||{})[frag];if(!file)return;
+      const p=scene!=null?scene:base(anchor,frag);
+      const was=keepPlaying&&!au.paused;
+      au.src="audio/"+file;
+      au.addEventListener("loadedmetadata",()=>{au.currentTime=Math.max(0,toTrack(p,id));if(was)au.play()},{once:true});
+      cur=id;paint();
+    }
+    btns.forEach(b=>b.onclick=()=>{if(!au.paused||au.currentTime)scene=toScene(au.currentTime,cur);load(b.dataset.t,true)});
+    fbtns.forEach(b=>b.onclick=()=>{frag=b.dataset.f;scene=null;load(cur,true)});
+    play.onclick=()=>{if(au.paused)au.play();else au.pause()};
+    au.onplay=()=>play.textContent="❚❚ Pausa";au.onpause=()=>play.textContent="▶ Reproducir";
+    au.ontimeupdate=()=>{const d=au.duration||1;bar.value=au.currentTime/d;const s=Math.max(0,toScene(au.currentTime,cur)-base(anchor,frag));tn.textContent=Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0")};
+    bar.onclick=e=>{const r=bar.getBoundingClientRect();au.currentTime=(e.clientX-r.left)/r.width*(au.duration||0)};
+    el.addEventListener("keydown",e=>{const i=btns.findIndex(b=>b.dataset.t===cur);
+      if(e.key==="a"||e.key==="s"){e.stopPropagation();btns[(i+(e.key==="s"?1:btns.length-1))%btns.length].click()}
+      else if(e.key===" "){e.preventDefault();play.click()}});
+    el.tabIndex=0;el.addEventListener("mouseenter",()=>el.focus({preventScroll:true}));
+    load(cur,false);
+  });
+}
+
+function metricsHTML(){
+  const ks=order.filter(k=>D.metrics[k]);if(!ks.length)return"";
+  const row=(t,f)=>`<tr><th>${t}</th>${ks.map(k=>`<td>${f(D.metrics[k],byKey[k])}</td>`).join("")}</tr>`;
+  const bar=(v,s)=>`<div class="bar" style="--cur:${s.color}"><i style="width:${Math.round((v||0)*100)}%"></i></div>`;
+  return `<section><h2>Métricas de imagen</h2><div class="tablebox"><table><thead><tr><th></th>${ks.map(k=>`<th style="color:${byKey[k].color}">${esc(byKey[k].label)}</th>`).join("")}</tr></thead><tbody>
+  ${row("Puntuación",m=>`<b>${num(m.score,0)}</b> (#${m.rank})`)}
+  ${row("Detalle",(m,s)=>bar(m.detail_rel,s)+num(m.detail_rel*100,0)+" %")}
+  ${row("Grano / ruido",(m,s)=>bar(m.grain_rel,s)+num(m.grain_rel*100,0)+" %")}
+  ${row("Bloques (1,00 = nada)",m=>num(m.blockiness,3))}
+  ${row("Bits por píxel",m=>num(m.bpp,3))}
+  ${row("Avisos",m=>(m.flags||[]).map(f=>`<span class="flag">${esc(f)}</span>`).join("")||"—")}
+  </tbody></table></div><p class="hint" style="margin-top:8px">Detalle y grano relativos a la mejor versión, medidos en los mismos fotogramas. El grano de película cuenta como detalle, así que una copia con mucho grano puede puntuar alto aunque sea más blanda.</p></section>`;
+}
+
+const group=lines=>{const m=new Map();lines.forEach(l=>m.set(l,(m.get(l)||0)+1));return [...m].map(([l,n])=>n>1?`${l} ×${n}`:l).join("<br>")};
+function techHTML(){
+  const ks=[...order,...S.filter(s=>!order.includes(s.key)).map(s=>s.key)];
+  const aud=s=>{const ts=((A&&A.tracks)||[]).filter(t=>t.key===s.key);
+    if(ts.length)return ts.map(t=>`${esc(t.lang_name)}: ${esc(t.desc)}${t.title?` <span class="hint">«${esc(t.title)}»</span>`:""}`).join("<br>");
+    return s.audio.length?group(s.audio.map(a=>`${esc(a.lang)} ${esc(a.codec)} ${a.channels}ch`)):"—"};
+  const sub=s=>s.subtitles.length?group(s.subtitles.map(x=>`${esc(x.lang)} ${esc(x.codec)}${x.title?` <span class="hint">«${esc(x.title)}»</span>`:""}`)):"Ninguno";
+  const row=(t,f,cls="")=>`<tr><th>${t}</th>${ks.map(k=>`<td class="${cls}">${f(byKey[k])}</td>`).join("")}</tr>`;
+  const vid=s=>s.width?`${s.width}×${s.height} · ${esc(s.codec)} ${esc(s.profile)} · ${s.bit_depth} bits`:"Solo audio";
+  return `<section><h2>Ficha técnica</h2><div class="tablebox"><table><thead><tr><th></th>${ks.map(k=>`<th style="color:${byKey[k].color}">${esc(k)} · ${esc(byKey[k].label)}</th>`).join("")}</tr></thead><tbody>
+  ${row("Archivo",s=>esc(s.path||s.name)+(s.bluray?"<br><b>Imagen de disco Blu-ray</b>":""),"file")}
+  ${row("Tamaño",s=>gb(s.size))}
+  ${row("Vídeo",vid)}
+  ${row("Rango dinámico",s=>s.width?esc(s.hdr)+(s.mastering_max_nits?` · máster ${Math.round(s.mastering_max_nits)} nits`:""):"—")}
+  ${row("Bitrate vídeo",s=>s.video_bitrate&&s.width?num(s.video_bitrate/1e6)+" Mbps"+(s.video_bitrate_estimated?" (estimado)":""):"—")}
+  ${row("Fotogramas/s",s=>s.width?num(s.fps,3):"—")}
+  ${row("Duración",s=>hms(s.duration))}
+  ${row("Audio",aud)}
+  ${row("Subtítulos",sub)}
+  ${row("Título interno",s=>esc(s.title)||"—")}
+  ${row("Avisos",s=>(s.warnings||[]).map(esc).join("<br>")||"—")}
+  </tbody></table></div></section>`;
+}
+
+function editsHTML(){
+  const ks=order.filter(k=>D.edits[k]);
+  if(!ks.length&&!(D.duplicates||[]).length)return"";
+  const items=ks.map(k=>{const e=D.edits[k],s=byKey[k];
+    let t=`<b style="color:${s.color}">${esc(s.label)}</b>: emparejados ${e.matched} de ${e.total} instantes. `;
+    if(e.same_master)t+="Mismo máster y montaje que la referencia. ";
+    if(e.segments.length)t+=e.segments.map(x=>`entre ${hms(x.from)} y ${hms(x.to)} ${x.delta>0?"tiene "+num(x.delta)+" s más":"tiene "+num(-x.delta)+" s menos"}`).join("; ")+`. En total ${e.net>=0?"+":""}${num(e.net)} s.`;
+    else if(!e.same_master)t+="Sin diferencias de montaje detectadas entre los instantes medidos.";
+    return `<li>${t}</li>`}).join("");
+  const dups=(D.duplicates||[]).map(g=>`<li><b>Vídeo idéntico:</b> ${g.map(k=>esc(byKey[k].label)).join(" = ")}. Puedes quedarte con uno solo (mira el audio y los subtítulos).</li>`).join("");
+  return `<section><h2>Montaje y duplicados</h2><p class="hint" style="margin:-4px 0 10px">Comparado con la referencia (${esc(ref?ref.label:"")}), que es la versión más rápida de leer. Los tiempos son los de la referencia.</p><ul class="obs">${dups}${items}</ul></section>`;
+}
+
+function notesHTML(){
+  let h="";
+  if(V.notes&&V.notes.length)h+=`<section><h2>Notas</h2><ul class="obs">${V.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul></section>`;
+  if(V.sources&&V.sources.length)h+=`<section class="sources"><h2>Fuentes</h2>${V.sources.map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title||s.url)}</a>`).join("")}</section>`;
+  return h;
+}
+
+app.innerHTML=`<header><div class="eyebrow">Comparativa de versiones · ${S.length} archivos · ${esc(D.created.slice(0,10))}</div><h1>${esc(V.title||D.name)}</h1><p class="lede">${hasViewer?"Fotogramas sincronizados por contenido aunque las ediciones tengan escenas distintas; las versiones HDR se han pasado a SDR, así que se ven algo más oscuras que en una tele HDR. ":""}El audio se compara por idioma en los mismos instantes de la película.</p></header>`
+ +planHTML()+cardsHTML()+viewerHTML()+audioHTML()+metricsHTML()+techHTML()+editsHTML()+notesHTML();
+
+if(A)wirePlayers();
+if(hasViewer){
+let mode="crop",idx=0,cur=order[0];
+const crops=D.crops_sel.map(c=>String(c.point)).filter(i=>D.images.crops[i]);
+const fulls=Object.keys(D.images.full).sort((a,b)=>a-b);
+if(!crops.length)mode="full";
+const list=()=>mode==="crop"?crops:fulls;
+const fileFor=(i,k)=>{const set=mode==="crop"?D.images.crops:D.images.full;return set[i]&&set[i][k]?"img/"+set[i][k]:null};
+function strip(){const el=document.getElementById("strip");el.innerHTML="";list().forEach((i,j)=>{const b=document.createElement("button");b.className="thumb"+(mode==="crop"?" crop":"");b.innerHTML=`<img alt="" loading="lazy" src="${fileFor(i,order[0])||fileFor(i,D.ref)}"><span>${hms(D.points[i].t)}</span>`;b.onclick=()=>{idx=j;draw()};el.appendChild(b)});
+  list().forEach(i=>order.forEach(k=>{const f=fileFor(i,k);if(f){const im=new Image();im.src=f}}))}
+function draw(){
+  const i=list()[idx],s=byKey[cur],f=fileFor(i,cur),shot=document.getElementById("shot");
+  shot.src=f||"";shot.alt=s.label;shot.style.visibility=f?"visible":"hidden";
+  const b=document.getElementById("badge");b.textContent=s.label+(f?"":" · sin fotograma");b.style.setProperty("--cur",s.color);
+  document.getElementById("stage").classList.toggle("crop",mode==="crop");
+  document.querySelectorAll(".viewer .vbtn").forEach(x=>x.setAttribute("aria-pressed",x.dataset.k===cur));
+  document.querySelectorAll(".viewer .mode").forEach(x=>x.setAttribute("aria-pressed",x.dataset.m===mode));
+  [...document.getElementById("strip").children].forEach((t,j)=>t.setAttribute("aria-current",j===idx));
+  const p=D.points[i],m=p.m[cur];
+  document.getElementById("cap").innerHTML=`<b>${hms(p.t)}</b> en la referencia (${esc(ref.label)})`+(m?` · en esta versión ${m.offset>=0?"+":""}${num(m.offset)} s · coincidencia ${num(m.corr*100,0)} %`+(m.corr<0.6?" <b>(escena distinta o emparejamiento dudoso)</b>":""):"")+(mode==="crop"?" · Recorte de 1/4 del ancho, ampliado a 960 px.":"");
+}
+document.querySelectorAll(".viewer .vbtn").forEach(b=>b.onclick=()=>{cur=b.dataset.k;draw()});
+document.querySelectorAll(".viewer .mode").forEach(b=>b.onclick=()=>{mode=b.dataset.m;idx=0;strip();draw()});
+document.addEventListener("keydown",e=>{if(e.target.closest&&e.target.closest(".player"))return;const n=parseInt(e.key,10);
+  if(n>=1&&n<=order.length){cur=order[n-1];draw()}
+  else if(e.key==="ArrowRight"){idx=(idx+1)%list().length;draw()}
+  else if(e.key==="ArrowLeft"){idx=(idx-1+list().length)%list().length;draw()}});
+strip();draw();
+}
+</script>
+</body>
+</html>

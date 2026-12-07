@@ -5,6 +5,21 @@ versionado con [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Added
+- **Pestaña «Comparar»: qué vídeo y qué audio de cada idioma quedarse** entre
+  varias descargas de la misma película. Integra `video-compare` (ficha
+  técnica, sincronización por contenido, métricas de imagen y comparador) en
+  `remaster/compare/` y le añade el audio: por idioma (castellano y latino
+  separados por el título de la pista), mide loudness BS.1770, LRA, true peak,
+  recortes, ancho de banda y corte de códec con pérdida, canales mudos y 5.1
+  sintético; agrupa las pistas en «misma mezcla» o «versiones distintas»; da el
+  desfase para unir el mejor audio a otro vídeo con `mkvmerge --sync`, y genera
+  clips para escuchar A/B sin perder la escena. El informe recomienda vídeo,
+  audio por idioma y qué archivos sobran. Los archivos pueden estar en un disco
+  de red (el explorador lo marca) y los informes van siempre a disco local.
+  En terminal: `remaster compare probe|analyze|render`. Endpoints
+  `/api/compare/{places,browse,probe,run,reports}` y `/compare/<informe>/…`.
+
 ### Fixed
 - **Lanzar solo el paso 11 fallaba con «Falta …mkv».** Sin `--name` (la UI
   no siempre lo manda), `remux4k` buscaba el 1080p con el nombre del Blu-ray.
