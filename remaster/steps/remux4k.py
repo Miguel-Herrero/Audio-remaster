@@ -1,6 +1,10 @@
 """Paso 10 (opcional): remux con el video del remaster 4K. Solo aporta
 video (nunca audio, ver sources.py) mas su subtitulo externo si existe.
 
+El 4K no siempre empieza en el mismo fotograma que el Blu-ray (en s03e02
+va 1,001 s por delante): `video_delay_ms` corrige ese desfase con `--sync`
+de mkvmerge. Como se mide y donde se guarda: remaster/sync4k.py.
+
 Si la carpeta del episodio no tiene fuente 4K, este paso simplemente no
 se invoca — no es un error, es el caso normal de un episodio sin
 remaster (p.ej. s03e01 en el momento de escribir esto).
@@ -52,14 +56,24 @@ def build_remux_command(
     sub_ids: list[int],
     external_subtitle: Path | None,
     base_title: str | None,
+    video_delay_ms: int = 0,
 ) -> list[str]:
+    """`video_delay_ms` > 0 retrasa el video 4K y su subtitulo; < 0 retrasa
+    el audio y los subtitulos del mux. Siempre se retrasa, nunca se adelanta:
+    adelantar recortaria el principio de la pista.
+    """
     cmd = [mkvmerge_path, "-o", str(output_file)]
+    delay_4k = max(video_delay_ms, 0)
+    delay_base = max(-video_delay_ms, 0)
     title = rewrite_title_4k(base_title)
     if title:
         cmd += ["--title", title]
 
     # file 0: solo el video del remaster 4K.
-    cmd += ["--video-tracks", str(video_stream_index), "--no-audio", "--no-subtitles", str(remaster_video)]
+    cmd += ["--video-tracks", str(video_stream_index), "--no-audio", "--no-subtitles"]
+    if delay_4k:
+        cmd += ["--sync", f"{video_stream_index}:{delay_4k}"]
+    cmd.append(str(remaster_video))
 
     # file 1: audio + subtitulos del mux ya hecho (nunca su video).
     cmd += ["--no-video"]
@@ -67,6 +81,8 @@ def build_remux_command(
         cmd += ["--audio-tracks", ",".join(str(i) for i in audio_ids)]
     if sub_ids:
         cmd += ["--subtitle-tracks", ",".join(str(i) for i in sub_ids)]
+    if delay_base:
+        cmd += ["--sync", f"-1:{delay_base}"]
     cmd.append(str(base_mkv))
 
     track_order = [f"0:{video_stream_index}"]
@@ -80,6 +96,7 @@ def build_remux_command(
             "--track-name", "0:English (4K)",
             "--default-track-flag", "0:0",
             "--forced-display-flag", "0:0",
+            *(["--sync", f"0:{delay_4k}"] if delay_4k else []),
             str(external_subtitle),
         ]
         track_order.append("2:0")
@@ -97,6 +114,7 @@ def remux4k_step(
     manifest: Manifest,
     mkvmerge_path: str = "mkvmerge",
     force: bool = False,
+    video_delay_ms: int = 0,
 ) -> StepResult:
     mkvmerge = require_binary("mkvmerge", mkvmerge_path)
     audio_ids, sub_ids = _base_track_ids(base_mkv, mkvmerge)
@@ -106,13 +124,16 @@ def remux4k_step(
         "video_stream_index": video_stream_index, "audio_ids": audio_ids, "sub_ids": sub_ids,
         "has_external_subtitle": external_subtitle is not None, "base_title": base_title,
     }
+    # Solo si hay desfase: asi los 4K ya hechos sin desfase siguen al dia.
+    if video_delay_ms:
+        params["video_delay_ms"] = video_delay_ms
     inputs = [base_mkv, remaster_video] + ([external_subtitle] if external_subtitle else [])
     tool_versions = {"mkvmerge": mkvmerge_version(mkvmerge)}
 
     def fn() -> None:
         cmd = build_remux_command(
             mkvmerge, base_mkv, remaster_video, video_stream_index, output_file,
-            audio_ids, sub_ids, external_subtitle, base_title,
+            audio_ids, sub_ids, external_subtitle, base_title, video_delay_ms,
         )
         output_file.parent.mkdir(parents=True, exist_ok=True)
         result = subprocess.run(cmd, capture_output=True, text=True)

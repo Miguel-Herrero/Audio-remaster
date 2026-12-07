@@ -24,7 +24,7 @@ from .doctor import run_all as doctor_run_all
 from .events import EventLog
 from .layout import EpisodeLayout
 from .manifest import Manifest
-from .naming import build_final_filename
+from .naming import build_final_filename, last_mux_output, name_from_filename
 from .notes import write_notes
 from .probe import probe_file
 from .profile import Profile, load_profile
@@ -36,6 +36,7 @@ from .steps.loudness import loudness_step
 from .steps.mux import mux_step, subtitle_languages
 from .steps.project import ProjectEditedError, build_project_step
 from .steps.remux4k import remux4k_step
+from .sync4k import Sync4KError, resolve_delay as resolve_sync4k
 from .steps.render import REAPER_BINARY, render_step
 from .steps.retime import retime_step
 from .steps.verify import STATUS_DOUBLE_GAIN, VerifyError, build_actions, format_timecode, verify_project, write_report
@@ -557,7 +558,14 @@ def run(
     out_dir_resolved = (out_dir or layout.root).expanduser().resolve()
     audio_langs = ["eng", "spa"] + (["jpn"] if classified.ja else [])
 
-    if final_name:
+    previous_mux = None if runs("mux") or final_name or out_dir else last_mux_output(manifest)
+    if previous_mux:
+        # Continuar desde remux4k sin --name: el 1080p es el que dejo el
+        # ultimo mux, y el 4K se nombra igual que el.
+        final_name = name_from_filename(previous_mux.name)
+        out_dir_resolved = previous_mux.parent
+        output_filename = previous_mux.name
+    elif final_name:
         sub_langs = subtitle_languages(classified.bluray_container, mkvmerge_path)
         output_filename = build_final_filename(
             final_name,
@@ -608,9 +616,17 @@ def run(
         )
     else:
         output_4k = output_file.with_name(f"{output_file.stem} [4K]{output_file.suffix}")
+    try:
+        delay_ms, delay_origin = resolve_sync4k(layout, classified.remaster4k.video.path)
+    except Sync4KError as exc:
+        console.print(f"[red]{exc}[/red]")
+        events.fail(str(exc))
+        raise typer.Exit(1) from exc
+    console.print(f"  desfase 4K: video {'+' if delay_ms >= 0 else ''}{delay_ms} ms ({delay_origin})")
     remux_result = remux4k_step(
         output_file, classified.remaster4k.video.path, classified.remaster4k.video.stream_index,
         classified.remaster4k.subtitle, output_4k, manifest, mkvmerge_path=mkvmerge_path, force=force,
+        video_delay_ms=delay_ms,
     )
     _report_step(output_4k.name, remux_result, events)
 
@@ -689,6 +705,62 @@ def calibrate(
             f"  remaster run {episode} --from project --to render "
             f"--sync-offset {result.offset_seconds:.4f} --sync-drift {result.drift_slope:.7f}"
         )
+
+
+@app.command()
+def sync4k(
+    episode: Path = typer.Argument(..., help="Carpeta del episodio"),
+    set_ms: Optional[int] = typer.Option(
+        None, "--set",
+        help="Guardar este desfase a mano, en ms: positivo si el 4K va por delante del Blu-ray",
+    ),
+    apply: bool = typer.Option(False, "--apply", help="Guardar lo medido para que lo use el paso remux4k"),
+    clear: bool = typer.Option(False, "--clear", help="Borrar lo guardado: remux4k volvera a medir"),
+) -> None:
+    """Mide el desfase entre el video del remaster 4K y el audio del
+    Blu-ray, correlando el audio que trae el 4K con el ingles del Blu-ray.
+    Ver remaster/sync4k.py. El paso remux4k lo aplica con --sync de
+    mkvmerge; si cambia el valor guardado, remux4k se rehace.
+    """
+    from .sync4k import (
+        Sync4KSetting, load_setting, measure, measurement_as_dict, save_setting, setting_path,
+    )
+
+    layout = EpisodeLayout(root=episode.expanduser().resolve())
+    if clear:
+        setting_path(layout).unlink(missing_ok=True)
+        console.print("Desfase 4K borrado: remux4k lo medira de nuevo.")
+        return
+    try:
+        classified = classify_sources(layout.sources)
+    except SourcesError as exc:
+        console.print(f"[red]Error clasificando fuentes:[/red] {exc}")
+        raise typer.Exit(1) from exc
+    if not classified.remaster4k:
+        console.print("[red]No hay fuente 4K en 00_sources.[/red]")
+        raise typer.Exit(1)
+    video = classified.remaster4k.video.path
+
+    if set_ms is not None:
+        save_setting(layout, Sync4KSetting(video_delay_ms=set_ms, source="manual", remaster_video=video.name))
+        console.print(f"Guardado a mano: video 4K {set_ms:+d} ms.")
+        return
+
+    saved = load_setting(layout)
+    if saved:
+        console.print(f"Guardado: video 4K {saved.video_delay_ms:+d} ms ({saved.source}, {saved.saved_at})")
+    try:
+        m = measure(layout.en_source, video)
+    except Sync4KError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+    console.print(f"Medido:  video 4K {m.video_delay_ms:+d} ms. {m.describe()}")
+    if apply:
+        save_setting(layout, Sync4KSetting(
+            video_delay_ms=m.video_delay_ms, source="medido",
+            remaster_video=video.name, measurement=measurement_as_dict(m),
+        ))
+        console.print("Guardado: el proximo remux4k lo aplica.")
 
 
 @app.command()

@@ -455,6 +455,78 @@ def api_separate_estimate(code: str, model: str, backend: str = "") -> JSONRespo
     ))
 
 
+def _remaster4k_video(layout: EpisodeLayout) -> Optional[Path]:
+    from ..sources import SourcesError, classify_sources
+    try:
+        r4k = classify_sources(layout.sources).remaster4k
+    except SourcesError:
+        return None
+    return r4k.video.path if r4k else None
+
+
+def _sync4k_layout(code: str) -> EpisodeLayout:
+    layout = EpisodeLayout(root=_movies_dir() / code)
+    if not layout.sources.is_dir():
+        raise HTTPException(404, f"no existe el episodio {code}")
+    return layout
+
+
+@app.get("/api/episodes/{code}/sync4k")
+def api_sync4k(code: str) -> JSONResponse:
+    """El desfase 4K guardado (lo que aplicara remux4k), si lo hay."""
+    from ..sync4k import load_setting
+    layout = _sync4k_layout(code)
+    video = _remaster4k_video(layout)
+    saved = load_setting(layout)
+    return JSONResponse({
+        "has_4k": video is not None,
+        "video": video.name if video else None,
+        "saved": None if saved is None else {
+            "video_delay_ms": saved.video_delay_ms, "source": saved.source,
+            "saved_at": saved.saved_at,
+            "stale": bool(video and saved.remaster_video and saved.remaster_video != video.name),
+        },
+    })
+
+
+@app.post("/api/episodes/{code}/sync4k/measure")
+def api_sync4k_measure(code: str) -> JSONResponse:
+    """Mide sin guardar: unos segundos de ffmpeg y una correlacion."""
+    from ..sync4k import Sync4KError, measure, measurement_as_dict
+    layout = _sync4k_layout(code)
+    video = _remaster4k_video(layout)
+    if video is None:
+        raise HTTPException(400, "no hay fuente 4K en 00_sources")
+    try:
+        m = measure(layout.en_source, video)
+    except Sync4KError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return JSONResponse(measurement_as_dict(m))
+
+
+@app.post("/api/episodes/{code}/sync4k")
+def api_sync4k_save(code: str, payload: dict) -> JSONResponse:
+    """Guarda el desfase que aplicara remux4k. `source` dice si es el
+    medido tal cual o uno puesto a mano."""
+    from ..sync4k import Sync4KSetting, save_setting
+    layout = _sync4k_layout(code)
+    video = _remaster4k_video(layout)
+    if video is None:
+        raise HTTPException(400, "no hay fuente 4K en 00_sources")
+    try:
+        delay = int(round(float(payload["video_delay_ms"])))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(400, "falta 'video_delay_ms' (milisegundos)") from exc
+    if abs(delay) > 60_000:
+        raise HTTPException(400, "un desfase de mas de un minuto no es un desfase: revisa la medida")
+    source = "medido" if payload.get("source") == "medido" else "manual"
+    save_setting(layout, Sync4KSetting(
+        video_delay_ms=delay, source=source, remaster_video=video.name,
+        measurement=payload.get("measurement") if source == "medido" else None,
+    ))
+    return api_sync4k(code)
+
+
 @app.get("/api/episodes/{code}/render-stats")
 def api_render_stats(code: str) -> JSONResponse:
     return JSONResponse(_render_stats_info(EpisodeLayout(root=_movies_dir() / code)))

@@ -36,7 +36,7 @@ El pipeline usa la misma convencion de carpetas que ya se usaba a mano:
   .remaster/     # generado: manifest.json, align.json, align.png
 ```
 
-Solo hace falta poner en `00_sources/` los ficheros de video de origen (el rip del DVD y el Blu-ray; el remaster 4K es opcional). El pipeline detecta el rol de cada fichero por su contenido (idiomas de audio, codecs, resolucion) — no hace falta indicar indices de pista salvo en casos raros (`--es-track`, `--en-track`, etc.).
+Solo hace falta poner en `00_sources/` los ficheros de video de origen (el rip del DVD y el Blu-ray; el remaster 4K es opcional — si esta, el ultimo paso rehace el MKV con su video y corrige el desfase entre el 4K y el Blu-ray, ver mas abajo). El pipeline detecta el rol de cada fichero por su contenido (idiomas de audio, codecs, resolucion) — no hace falta indicar indices de pista salvo en casos raros (`--es-track`, `--en-track`, etc.).
 
 ## Uso
 
@@ -94,6 +94,14 @@ Cada backend tiene una lista corta de modelos (`remaster/sep_models.py`) y el pe
 **Regla: BS-Roformer para el episodio entero; BandIt Plus solo para cortes concretos.** BandIt Plus separa mejor los efectos de la voz, pero sus tres pistas complican mucho el montaje. BS-Roformer es suficientemente bueno, y donde deje efectos en la voz se pasa ese corte por BandIt Plus (pestaña **Separar**) y se parchea en REAPER.
 
 Con BandIt Plus la musica y los efectos van en pistas separadas, sin mezclar: EN MUSIC y EN FX suenan en el render, ES MUSIC y ES FX quedan muteadas. Cambiar de modelo invalida la cache de `separate` y vuelve a separar; los episodios separados antes de poder elegir modelo se reconocen y no se repiten. Las pruebas que hay detras: `SH1984/pruebas-separacion.md`.
+
+## Desfase del remaster 4K
+
+El remaster 4K no siempre empieza en el mismo fotograma que el Blu-ray (en s03e02 va 1,001 s por delante), asi que `remux4k` no puede meterle el audio tal cual. Lo mide correlando el audio que trae el 4K (el ingles original; solo se usa para medir, no va al MKV) con el ingles del Blu-ray, y lo corrige con `--sync` de mkvmerge retrasando el video 4K y su subtitulo — o el audio, si el 4K fuera por detras: nunca se recorta nada.
+
+- Sin nada guardado, `remux4k` mide solo y, si la medida es clara, la guarda en `.remaster/sync4k.json` y la aplica. Si no lo es (correlacion debil o un desfase que cambia a lo largo del episodio), para y pide decidir.
+- Para medir o corregir a mano: panel «Desfase del 4K» del paso 11 en la UI, o `remaster sync4k <ep>` (`--apply` guarda lo medido, `--set <ms>` un valor a mano, `--clear` lo borra). Positivo = el 4K va por delante.
+- Cambiar el valor guardado hace que `remux4k` se rehaga en la siguiente ejecucion.
 
 ## Laboratorio de separacion
 

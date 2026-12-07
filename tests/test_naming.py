@@ -64,3 +64,25 @@ def test_no_subs_omits_the_subs_tag():
     name = build_final_filename(NAME, 1080, "h264", ["eng", "spa"], [])
     assert "[Subs" not in name
     assert name.endswith("[FLAC ENG SPA].mkv")
+
+
+# ------------------------------------- continuar desde remux4k sin --name
+
+def test_name_is_recovered_from_a_final_filename():
+    from remaster.naming import name_from_filename
+    name = "El retorno de Sherlock Holmes (1986) S03E02 El colegio Priory"
+    assert name_from_filename(f"{name} - [1080p AVC] [FLAC ENG SPA JPN] [Subs ENG JPN].mkv") == name
+    assert name_from_filename("Sherlock Holmes.s03e06.The Priory School.mkv") is None
+
+
+def test_last_mux_output_comes_from_the_manifest(tmp_path):
+    from remaster.manifest import Manifest
+    from remaster.naming import last_mux_output
+    manifest = Manifest(tmp_path / "manifest.json")
+    assert last_mux_output(manifest) is None
+    out = tmp_path / "Serie S01E01 Titulo - [1080p AVC] [FLAC ENG SPA].mkv"
+    out.write_bytes(b"mkv")
+    manifest.record("mux", {}, {}, {}, {str(out): "h"}, 0.1)
+    assert last_mux_output(Manifest(tmp_path / "manifest.json")) == out
+    out.unlink()
+    assert last_mux_output(Manifest(tmp_path / "manifest.json")) is None

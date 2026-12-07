@@ -114,8 +114,8 @@ STEP_INFO: tuple[StepInfo, ...] = (
     StepInfo(
         key="remux4k",
         title="Cambiar al video 4K",
-        summary="Rehace el MKV con el video del remaster 4K, si lo tienes en 00_sources.",
-        safeguard=f"Sin fuente 4K no es un error: simplemente no se ejecuta. {_NOOP}",
+        summary="Rehace el MKV con el video del remaster 4K, si lo tienes en 00_sources, corrigiendo el desfase entre el 4K y el Blu-ray.",
+        safeguard=f"El desfase se mide con el audio del 4K; si la medida no es clara, para en vez de adivinar. Sin fuente 4K no es un error: simplemente no se ejecuta. {_NOOP}",
     ),
 )
 
