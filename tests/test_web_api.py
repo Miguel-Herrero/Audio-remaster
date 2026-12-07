@@ -318,7 +318,7 @@ def test_sep_models_lists_both_backends_with_profile_defaults():
     for backend in ("local", "mvsep"):
         ids = [m["id"] for m in data[backend]["models"]]
         assert data[backend]["default"] in ids
-    assert data["mvsep"]["default"] == "mvsep_bandit_plus"
+    assert data["mvsep"]["default"] == "mvsep_bs_roformer_124"
 
 
 def test_run_passes_the_chosen_model(monkeypatch):

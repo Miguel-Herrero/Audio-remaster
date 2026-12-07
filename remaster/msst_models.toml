@@ -26,12 +26,73 @@
 # tareas distintas (separar voz no se mide igual que quitar ruido).
 
 # --------------------------------------------------------------------------
+# Voz frente a resto
+# --------------------------------------------------------------------------
+
+[[model]]
+id = "bs_roformer_viperx"
+name = "🥇 BS-Roformer (viperx) — voz / resto"
+model_type = "bs_roformer"
+config = "repo:configs/viperx/model_bs_roformer_ep_317_sdr_12.9755.yaml"
+checkpoint = "repo:pretrained/bs_roformer/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+checkpoint_url = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+stems = ["vocals", "other"]
+size_mb = 610
+sample_rate = 44100
+speed = { mps = { load = 4.4, rate = 4.44 } }
+note = """El mismo modelo que usa el pipeline con `--separator local`. \
+SDR vocals 10.87. Util como referencia: lo que salga aqui es lo que \
+saldria en un episodio. \
+🥇 El de uso normal: voz y M&E en dos pistas, que es lo que encaja en el \
+montaje. Es suficientemente bueno; donde deje efectos en la voz, BandIt Plus \
+sobre ese corte. La medalla es de la familia BS-Roformer: lo que se probo \
+(dic. 2026) fue la version «124 bands» de MVSep (SDR 12.33), que no es \
+publica; esta es mas antigua (10.87). Ver SH1984/pruebas-separacion.md."""
+
+[[model]]
+id = "mel_band_roformer_kj"
+name = "MelBand Roformer (KimberleyJensen) — voz / resto"
+model_type = "mel_band_roformer"
+config = "repo:configs/KimberleyJensen/config_vocals_mel_band_roformer_kj.yaml"
+checkpoint = "data:mel_band_roformer_kj/MelBandRoformer.ckpt"
+checkpoint_url = "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt"
+stems = ["vocals", "other"]
+size_mb = 871
+sample_rate = 44100
+note = "El mejor de voz del catalogo por SDR (10.98), y el mas pesado de bajar."
+
+[[model]]
+id = "mel_band_roformer_viperx"
+name = "MelBand Roformer (viperx) — voz / resto"
+model_type = "mel_band_roformer"
+config = "repo:configs/viperx/model_mel_band_roformer_ep_3005_sdr_11.4360.yaml"
+checkpoint = "data:mel_band_roformer_viperx/model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt"
+checkpoint_url = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt"
+stems = ["vocals", "other"]
+size_mb = 961
+sample_rate = 44100
+note = "SDR vocals 9.67. Otra arquitectura con que contrastar el resultado."
+
+[[model]]
+id = "mdx23c_vocals"
+name = "MDX23C — voz / resto"
+model_type = "mdx23c"
+config = "data:mdx23c_vocals/config_vocals_mdx23c.yaml"
+config_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.0/config_vocals_mdx23c.yaml"
+checkpoint = "data:mdx23c_vocals/model_vocals_mdx23c_sdr_10.17.ckpt"
+checkpoint_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.0/model_vocals_mdx23c_sdr_10.17.ckpt"
+stems = ["vocals", "other"]
+size_mb = 427
+sample_rate = 44100
+note = "SDR vocals 10.17. Arquitectura convolucional, distinta a los roformer."
+
+# --------------------------------------------------------------------------
 # Cine y TV: dialogo / musica / efectos
 # --------------------------------------------------------------------------
 
 [[model]]
 id = "bandit_plus"
-name = "🥇 BandIt Plus — dialogo / musica / efectos"
+name = "🥈 BandIt Plus — dialogo / musica / efectos"
 model_type = "bandit"
 config = "repo:configs/config_dnr_bandit_bsrnn_multi_mus64.yaml"
 checkpoint = "repo:pretrained/bandit_plus/model_bandit_plus_dnr_sdr_11.47.chpt"
@@ -46,10 +107,11 @@ note = """Con metricas publicadas: DnR 11.50 de media — voz 15.64, \
 musica 9.18, efectos 9.69. Trabaja a 44.1 kHz, asi que hay remuestreo \
 desde los 48 kHz del pipeline, y se entreno solo con ingles. \
 Corre en CPU por el mismo motivo que v2. \
-🥇 PROBADO (dic. 2026, cortes dificiles de s03e05): el que MEJOR separa los \
-efectos de la voz. BS-Roformer 124 bands (MVSep) deja en su voz unos efectos \
-22 dB por debajo de ella de media, y en algun corte casi tan fuertes como la \
-voz. Ver SH1984/pruebas-separacion.md."""
+🥈 PROBADO (dic. 2026, cortes dificiles de s03e05): el que MEJOR separa los \
+efectos de la voz, pero en tres pistas, y eso complica mucho el montaje. Se \
+usa quirurgicamente, en los cortes donde BS-Roformer deja efectos en la voz \
+(unos 22 dB por debajo de media, casi tan fuertes en algun corte). Ver \
+SH1984/pruebas-separacion.md."""
 
 [[model]]
 id = "bandit_v2"
@@ -105,65 +167,6 @@ a musica y efectos. Peor que BandIt Plus. Ver SH1984/pruebas-separacion.md."""
 #
 #   ... y lo mismo con deu (aleman), cmn (mandarin) y fao (feroes),
 #   cambiando las tres apariciones del codigo de idioma.
-
-# --------------------------------------------------------------------------
-# Voz frente a resto
-# --------------------------------------------------------------------------
-
-[[model]]
-id = "bs_roformer_viperx"
-name = "🥈 BS-Roformer (viperx) — voz / resto"
-model_type = "bs_roformer"
-config = "repo:configs/viperx/model_bs_roformer_ep_317_sdr_12.9755.yaml"
-checkpoint = "repo:pretrained/bs_roformer/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
-checkpoint_url = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
-stems = ["vocals", "other"]
-size_mb = 610
-sample_rate = 44100
-speed = { mps = { load = 4.4, rate = 4.44 } }
-note = """El mismo modelo que usa el pipeline con `--separator local`. \
-SDR vocals 10.87. Util como referencia: lo que salga aqui es lo que \
-saldria en un episodio. \
-🥈 La medalla es de la familia BS-Roformer: lo que se probo (dic. 2026) fue \
-la version «124 bands» de MVSep (SDR 12.33), que no es publica; esta es mas \
-antigua (10.87). Deja efectos en la voz: ver SH1984/pruebas-separacion.md."""
-
-[[model]]
-id = "mel_band_roformer_kj"
-name = "MelBand Roformer (KimberleyJensen) — voz / resto"
-model_type = "mel_band_roformer"
-config = "repo:configs/KimberleyJensen/config_vocals_mel_band_roformer_kj.yaml"
-checkpoint = "data:mel_band_roformer_kj/MelBandRoformer.ckpt"
-checkpoint_url = "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt"
-stems = ["vocals", "other"]
-size_mb = 871
-sample_rate = 44100
-note = "El mejor de voz del catalogo por SDR (10.98), y el mas pesado de bajar."
-
-[[model]]
-id = "mel_band_roformer_viperx"
-name = "MelBand Roformer (viperx) — voz / resto"
-model_type = "mel_band_roformer"
-config = "repo:configs/viperx/model_mel_band_roformer_ep_3005_sdr_11.4360.yaml"
-checkpoint = "data:mel_band_roformer_viperx/model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt"
-checkpoint_url = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt"
-stems = ["vocals", "other"]
-size_mb = 961
-sample_rate = 44100
-note = "SDR vocals 9.67. Otra arquitectura con que contrastar el resultado."
-
-[[model]]
-id = "mdx23c_vocals"
-name = "MDX23C — voz / resto"
-model_type = "mdx23c"
-config = "data:mdx23c_vocals/config_vocals_mdx23c.yaml"
-config_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.0/config_vocals_mdx23c.yaml"
-checkpoint = "data:mdx23c_vocals/model_vocals_mdx23c_sdr_10.17.ckpt"
-checkpoint_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.0/model_vocals_mdx23c_sdr_10.17.ckpt"
-stems = ["vocals", "other"]
-size_mb = 427
-sample_rate = 44100
-note = "SDR vocals 10.17. Arquitectura convolucional, distinta a los roformer."
 
 # --------------------------------------------------------------------------
 # Restauracion: quitar cosas de una sola pista

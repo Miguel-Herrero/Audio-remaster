@@ -9,12 +9,18 @@ La conclusion vigente tambien sale en la nota de cada modelo de la pestaña
 
 ## Conclusion vigente (dic. 2026)
 
-**BandIt Plus** es el que mejor separa la voz de los efectos.
+**Uso normal: BS-Roformer. BandIt Plus, solo en cortes concretos.**
+
+BandIt Plus es el que mejor separa la voz de los efectos, pero lo hace en tres
+pistas (voz, musica, efectos), y eso complica mucho el montaje. BS-Roformer
+saca voz + M&E, que es lo que encaja, y es suficientemente bueno. Donde deje
+efectos en la voz, se pasa ese corte por BandIt Plus y se parchea.
+(Decidido el 2026-12-07, tras las pruebas de abajo.)
 
 | Modelo | Donde | Resultado |
 |---|---|---|
-| 🥇 **BandIt Plus** | MVSep (`sep_type` 36) y local | **El mejor**: separa mejor los efectos |
-| 🥈 BS-Roformer 124 bands (ver. 2026.07) | MVSep | Deja efectos en la voz: −22 dB de media, peor en algunos cortes |
+| 🥇 **BS-Roformer 124 bands** (ver. 2026.07) | MVSep (y viperx en local) | **El de uso normal**: voz + M&E. Deja efectos en la voz: −22 dB de media, peor en algunos cortes |
+| 🥈 BandIt Plus | MVSep (`sep_type` 36) y local | Separa mejor los efectos, pero en tres pistas. Para cortes concretos |
 | Bandit v2 (castellano) | local | Se lleva parte de la voz a musica y efectos |
 
 Matiz: es una sola prueba, con cortes dificiles de un episodio. Si un episodio
@@ -91,7 +97,8 @@ carpeta de la prueba.
 ## En el pipeline
 
 El paso `separate` ya deja elegir modelo (`remaster/sep_models.py`, `--sep-model`
-o el panel del paso en la UI). Por defecto: BandIt Plus en MVSep y BS-Roformer
-viperx en local (el local de BandIt Plus va en CPU, unas 2,5 veces la duracion).
+o el panel del paso en la UI). Por defecto: BS-Roformer 124 bands en MVSep y
+BS-Roformer viperx en local (el local de BandIt Plus va en CPU, unas 2,5 veces
+la duracion).
 Con BandIt Plus la voz sale de `speech` y el fondo va en dos pistas de REAPER,
 MUSIC y FX, sin mezclar; con BS-Roformer, en una pista M&E.

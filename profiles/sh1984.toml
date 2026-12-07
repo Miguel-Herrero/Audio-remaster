@@ -52,9 +52,10 @@ verify_item_tolerance_db = 6.0
 preset_name = "Holmes_1.0.1"
 
 # Que modelo separa mejor ESTA serie (pruebas a oido, con fecha):
-# SH1984/pruebas-separacion.md. A dic. 2026 gana BandIt Plus, que separa
-# mejor los efectos de la voz. Los modelos que el paso `separate` sabe usar
-# estan en remaster/sep_models.py.
+# SH1984/pruebas-separacion.md. BandIt Plus separa mejor los efectos de la
+# voz, pero en tres pistas, y eso complica mucho el montaje: el de uso normal
+# es BS-Roformer (voz + M&E), y BandIt Plus se aplica a cortes concretos.
+# Los modelos que el paso `separate` sabe usar estan en remaster/sep_models.py.
 
 [separation.local]
 # Modelo por defecto (id de remaster/sep_models.py). La UI y
@@ -62,14 +63,13 @@ preset_name = "Holmes_1.0.1"
 # BS-Roformer viperx: el que MVSep llama «viperx edition». El 12.9755 de su
 # nombre de fichero es la validacion de su entrenamiento; en el benchmark
 # Multisong de MVSep, comparable con el resto, da SDR vocals 10.87
-# (ver 2025.07: 11.89; 124 bands: 12.33). BandIt Plus en local separa mejor
-# pero va solo por CPU (~2,5 veces la duracion del audio).
+# (ver 2025.07: 11.89; 124 bands: 12.33).
 default_model = "bs_roformer_viperx"
 sample_rate = 48000
 
 [separation.mvsep]
-# 🥇 BandIt Plus: el que mejor separa los efectos de la voz en las pruebas
-# de dic. 2026. Saca musica y efectos por separado -> dos pistas en REAPER.
-default_model = "mvsep_bandit_plus"
+# 🥇 BS-Roformer 124 bands (ver. 2026.07), overlap 50 %: el mejor
+# BS-Roformer de MVSep. Voz + M&E, como espera el montaje.
+default_model = "mvsep_bs_roformer_124"
 output_format = "5" # flac (lossless, 24 bit) — el config.py viejo usaba
                      # "2" (flac 16-bit) por error; ver plan v2, hallazgo 4.
