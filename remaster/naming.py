@@ -17,6 +17,10 @@ de video y sus propios idiomas de subtitulos).
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+from typing import Optional
+
 _CODEC_LABELS = {
     "h264": "AVC",
     "avc1": "AVC",
@@ -53,3 +57,27 @@ def build_final_filename(
     if sub_langs:
         parts.append(f"[Subs {' '.join(l.upper() for l in sub_langs)}]")
     return " ".join(parts) + ".mkv"
+
+
+_FINAL_NAME_RE = re.compile(r"^(?P<name>.+?) - \[\d+p [^\]]+\]")
+
+
+def name_from_filename(filename: str) -> Optional[str]:
+    """Lo que iba delante del guion en un nombre hecho con
+    `build_final_filename`, o None si el fichero no sigue ese formato."""
+    m = _FINAL_NAME_RE.match(filename)
+    return m.group("name") if m else None
+
+
+def last_mux_output(manifest) -> Optional[Path]:
+    """El MKV que escribio el ultimo `mux`, si sigue en disco.
+
+    Al continuar desde `remux4k` sin `--name` (la UI no siempre lo manda),
+    el nombre del 1080p no se puede deducir de las fuentes: hay que tomar
+    el que quedo apuntado.
+    """
+    outputs = (manifest.get("mux") or {}).get("outputs") or {}
+    for path in map(Path, outputs):
+        if path.suffix == ".mkv" and path.exists():
+            return path
+    return None

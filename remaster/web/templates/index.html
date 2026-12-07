@@ -743,6 +743,8 @@ async function openEpisode(path) {
   liveStates = {};
   panelCache = {};
   sepEstimate = null;
+  sync4kInfo = null;
+  sync4kMeasured = null;
   $('runner').style.display = '';
   $('runner-code').textContent = current.code;
   $('runner-path').textContent = current.path;
@@ -915,8 +917,8 @@ function paintRunBar() {
 }
 
 // ---------------------------------------------------------------- paneles
-const PANEL_HTML = { align: calibrationHtml, separate: separatorHtml, verify: verifyHtml, mux: nameHtml };
-const PANEL_WIRE = { align: wireCalibration, separate: wireSeparator, verify: wireVerify, mux: wireName };
+const PANEL_HTML = { align: calibrationHtml, separate: separatorHtml, verify: verifyHtml, mux: nameHtml, remux4k: sync4kHtml };
+const PANEL_WIRE = { align: wireCalibration, separate: wireSeparator, verify: wireVerify, mux: wireName, remux4k: wireSync4k };
 
 function buildPanel(key, inRange) {
   if (!inRange || !PANEL_HTML[key]) return null;
@@ -1179,6 +1181,82 @@ function wireName(root) {
     root.querySelector('#name-preview').innerHTML = finalName.trim()
       ? `${escapeHtml(finalName.trim())} - [1080p AVC] [FLAC ENG SPA] [Subs ENG].mkv`
       : '<i>se conserva el nombre del Blu-ray tal cual</i>';
+  });
+}
+
+/* --- remux4k: desfase entre el video 4K y el audio --- */
+// El 4K no siempre empieza en el mismo fotograma que el Blu-ray (s03e02: 1,001 s
+// por delante). Se mide correlando el audio que trae el 4K con el ingles del
+// Blu-ray; lo guardado lo aplica remux4k (remaster/sync4k.py).
+let sync4kInfo = null;     // GET /api/episodes/{code}/sync4k
+let sync4kMeasured = null; // ultima medida, sin guardar
+function fmtDelay(ms) {
+  if (Math.abs(ms) < 5) return 'sin desfase';
+  return `${(Math.abs(ms) / 1000).toFixed(3)} s ${ms > 0 ? 'por delante' : 'por detrás'}`;
+}
+function sync4kHtml() {
+  if (!sync4kInfo) return '<h4>Desfase del 4K</h4><p class="hint">cargando…</p>';
+  if (!sync4kInfo.has_4k) return '<h4>Desfase del 4K</h4><p class="hint">No hay fuente 4K en 00_sources: este paso se omite.</p>';
+  const saved = sync4kInfo.saved;
+  const m = sync4kMeasured;
+  const value = m ? m.video_delay_ms : (saved ? saved.video_delay_ms : '');
+  return `
+    <h4>Desfase del 4K</h4>
+    <p class="hint">El vídeo 4K no siempre empieza en el mismo fotograma que el Blu-ray. Se mide comparando
+      el audio que trae el 4K con el inglés del Blu-ray (unos segundos) y se corrige retrasando el vídeo
+      4K y su subtítulo; si el 4K fuera por detrás, se retrasa el audio. Nunca se recorta nada.</p>
+    <p>${saved
+      ? `Guardado: el 4K va <b>${fmtDelay(saved.video_delay_ms)}</b> (${saved.video_delay_ms} ms,
+         ${escapeHtml(saved.source)}, ${escapeHtml(saved.saved_at)})${saved.stale ? ' — <span class="bad">medido con otro fichero 4K</span>' : ''}.`
+      : 'Nada guardado: al ejecutar este paso se mide solo y, si la medida es clara, se aplica.'}</p>
+    ${m ? `<p class="${m.reliable ? 'ok' : 'bad'}">Medido: ${escapeHtml(m.summary)} (${m.video_delay_ms} ms)</p>` : ''}
+    <div class="row">
+      <button id="s4k-measure">Medir</button>
+      <label>desfase (ms, + si el 4K va por delante)
+        <input type="number" id="s4k-ms" style="width:7rem" value="${value}" step="1"></label>
+      <button id="s4k-save">Guardar</button>
+      <span class="hint" id="s4k-state"></span>
+    </div>
+    <p class="hint">Al cambiar el desfase guardado, «Cambiar al vídeo 4K» se rehace al ejecutarlo.</p>`;
+}
+async function loadSync4k() {
+  if (!current) return;
+  try {
+    sync4kInfo = await api(`/api/episodes/${encodeURIComponent(current.code)}/sync4k`);
+  } catch (e) { sync4kInfo = { has_4k: false, saved: null }; }
+  repaintPanel('remux4k');
+}
+function wireSync4k(root) {
+  if (!sync4kInfo) { loadSync4k(); return; }
+  const measureBtn = root.querySelector('#s4k-measure');
+  if (!measureBtn) return;
+  const state = root.querySelector('#s4k-state');
+  measureBtn.addEventListener('click', async () => {
+    measureBtn.disabled = true;
+    state.textContent = 'midiendo… (unos segundos)';
+    try {
+      sync4kMeasured = await post(`/api/episodes/${encodeURIComponent(current.code)}/sync4k/measure`, {});
+      repaintPanel('remux4k');
+    } catch (e) {
+      toast(e.message, 'bad');
+      measureBtn.disabled = false;
+      state.textContent = '';
+    }
+  });
+  root.querySelector('#s4k-save').addEventListener('click', async () => {
+    const ms = Number(root.querySelector('#s4k-ms').value);
+    if (root.querySelector('#s4k-ms').value === '' || !Number.isFinite(ms)) { toast('Pon un desfase en milisegundos.', 'bad'); return; }
+    const isMeasured = sync4kMeasured && Math.round(ms) === sync4kMeasured.video_delay_ms;
+    try {
+      sync4kInfo = await post(`/api/episodes/${encodeURIComponent(current.code)}/sync4k`, {
+        video_delay_ms: ms,
+        source: isMeasured ? 'medido' : 'manual',
+        measurement: isMeasured ? sync4kMeasured : null,
+      });
+      sync4kMeasured = null;
+      toast(`Guardado: ${fmtDelay(Math.round(ms))}. Ejecuta «Cambiar al vídeo 4K».`, 'ok');
+      repaintPanel('remux4k');
+    } catch (e) { toast(e.message, 'bad'); }
   });
 }
 

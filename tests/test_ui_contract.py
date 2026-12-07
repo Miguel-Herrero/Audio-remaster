@@ -59,9 +59,9 @@ def test_the_ui_does_not_hardcode_the_step_list():
     """
     html = _INDEX.read_text(encoding="utf-8")
     keys = [i.key for i in STEP_INFO]
-    # `verify`, `project`, `align`, `separate`, `mux` y `loudness` si
-    # aparecen: llevan panel propio o aviso propio. El resto no deberia.
-    with_ui = {"verify", "project", "align", "separate", "mux", "loudness"}
+    # `verify`, `project`, `align`, `separate`, `mux`, `loudness` y `remux4k`
+    # si aparecen: llevan panel propio o aviso propio. El resto no deberia.
+    with_ui = {"verify", "project", "align", "separate", "mux", "loudness", "remux4k"}
     for key in keys:
         if key in with_ui:
             continue

@@ -353,3 +353,32 @@ def test_estimate_without_audio_says_it_cannot(tmp_path):
     _episode(tmp_path / "movies", "s01e01")
     data = _payload(web.api_separate_estimate("s01e01", model="mvsep_bandit_plus", backend="mvsep"))
     assert "No se puede estimar" in data["summary"]
+
+
+# ---------------------------------------------------------- desfase 4K
+
+def test_sync4k_for_a_missing_episode_is_404():
+    with pytest.raises(HTTPException) as exc:
+        web.api_sync4k("s09e09")
+    assert exc.value.status_code == 404
+
+
+def test_sync4k_without_4k_source(tmp_path):
+    _episode(tmp_path / "movies", "s01e01")
+    data = _payload(web.api_sync4k("s01e01"))
+    assert data == {"has_4k": False, "video": None, "saved": None}
+    with pytest.raises(HTTPException):
+        web.api_sync4k_measure("s01e01")
+
+
+def test_sync4k_save_validates_and_stores(tmp_path, monkeypatch):
+    _episode(tmp_path / "movies", "s01e01")
+    monkeypatch.setattr(web, "_remaster4k_video", lambda layout: tmp_path / "4k.webm")
+    with pytest.raises(HTTPException):
+        web.api_sync4k_save("s01e01", {})
+    with pytest.raises(HTTPException):
+        web.api_sync4k_save("s01e01", {"video_delay_ms": 120_000})
+    data = _payload(web.api_sync4k_save("s01e01", {"video_delay_ms": "1001"}))
+    assert data["saved"]["video_delay_ms"] == 1001
+    assert data["saved"]["source"] == "manual"
+    assert data["saved"]["stale"] is False

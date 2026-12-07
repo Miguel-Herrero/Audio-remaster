@@ -5,6 +5,29 @@ versionado con [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Fixed
+- **Lanzar solo el paso 11 fallaba con «Falta …mkv».** Sin `--name` (la UI
+  no siempre lo manda), `remux4k` buscaba el 1080p con el nombre del Blu-ray.
+  Ahora toma el MKV que dejo apuntado el ultimo `mux` y nombra el 4K igual.
+- **El MKV 4K podia llevar el audio corrido.** El remaster 4K no siempre
+  empieza en el mismo fotograma que el Blu-ray: en s03e02 su video va 1,001 s
+  por delante (24 fotogramas), constante de principio a fin, y `remux4k` le
+  metia el audio del mux de 1080p tal cual. Ahora `remux4k` mide el desfase
+  correlando el audio que trae el 4K con el ingles del Blu-ray y lo corrige
+  con `--sync` de mkvmerge: retrasa el video 4K y su subtitulo (o el audio,
+  si el 4K fuera por detras), sin recortar nunca nada. Si la medida no es
+  clara (correlacion debil o desfase que cambia a lo largo del episodio), el
+  paso para en vez de adivinar.
+
+### Added
+- **Panel «Desfase del 4K» en el paso 11** de la UI: medir, ver el resultado
+  y guardar el valor medido o uno puesto a mano. Lo guardado va a
+  `.remaster/sync4k.json` y manda sobre la medida automatica. En terminal:
+  `remaster sync4k <ep>` (medir), `--apply` (guardar lo medido),
+  `--set <ms>` (a mano) y `--clear`. Endpoints
+  `GET/POST /api/episodes/{code}/sync4k` y
+  `POST /api/episodes/{code}/sync4k/measure`.
+
 ### Changed
 - **BS-Roformer pasa a 🥇 y BandIt Plus a 🥈**, en la pestaña Separar y en
   el paso `separate`. BandIt Plus separa mejor los efectos, pero sus tres
