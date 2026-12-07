@@ -186,6 +186,37 @@ anade la comparacion de audio.
 - **Que quedarse**: mejor video, mejor pista de cada idioma, el desfase para
   unirla con `mkvmerge --sync` si esta en otro archivo, y que archivos sobran.
 
+### Montar la version definitiva
+
+Desde la lista de comparativas, **montar…** abre un panel con todas las pistas
+de video, audio y subtitulos de los archivos comparados, ya marcadas segun la
+recomendacion (mejor video, mejor audio de cada idioma, subtitulos de esos
+idiomas). Se pueden marcar, ordenar, renombrar, elegir cual va por defecto y
+retocar el desfase. `mkvmerge` las junta en un MKV nuevo sin recodificar; los
+originales no se tocan.
+
+- El desfase de cada pista hacia el video elegido sale de la comparativa:
+  contra la misma pista si el archivo del video la tiene (al milisegundo), o a
+  traves de otra pista del mismo archivo que si la tenga, o por la imagen (±1
+  fotograma). Los subtitulos van con la imagen. Un audio suelto sin video se
+  situa por la musica y los efectos que comparte con otra pista, aunque sea de
+  otro idioma.
+- Solo se corrige un **desfase constante**. Si cambia a lo largo de la pelicula
+  (otro montaje) o la velocidad es otra (PAL), el panel lo avisa y no lo
+  propone.
+- Al acabar se **comprueba** el resultado: cada pista que vino de otro archivo
+  tiene que ser su original desplazado lo previsto y, si el archivo del video
+  trae ese idioma, caer encima de el (si no, dice cuanto y que desfase probar).
+  Contra otro idioma no se juzga: cada doblaje tiene su propia mezcla y salen
+  decenas de ms aunque todo este bien. `remaster compare mux <informe>
+  --check-only` repite la comprobacion.
+- Las carpetas de Blu-ray hay que pasarlas antes a MKV.
+
+```bash
+remaster compare mux-options ~/Movies/_comparativas/pelicula   # la propuesta, en JSON
+remaster compare mux ~/Movies/_comparativas/pelicula            # monta segun mux.json
+```
+
 Los informes van a `~/Movies/_comparativas/<nombre>/` (o a
 `COMPARE_OUTPUT_DIR` en el `.env`), siempre en disco local. Si se corta (p. ej.
 se desmonta el disco de red), repetir la comparativa sigue donde iba.

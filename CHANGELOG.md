@@ -19,6 +19,15 @@ versionado con [SemVer](https://semver.org/lang/es/).
   de red (el explorador lo marca) y los informes van siempre a disco local.
   En terminal: `remaster compare probe|analyze|render`. Endpoints
   `/api/compare/{places,browse,probe,run,reports}` y `/compare/<informe>/…`.
+- **Montar la versión definitiva desde una comparativa.** Un panel en
+  «Comparar» propone las pistas recomendadas (vídeo, audio por idioma,
+  subtítulos) de todos los archivos y deja elegir, ordenar, renombrar y marcar
+  por defecto; `mkvmerge` las junta en un MKV nuevo con el desfase medido
+  (`--sync`) y después se comprueba que cada pista traída de otro archivo quedó
+  en su sitio contra el audio del original. La comparativa guarda ahora el
+  desfase de cada pista hacia cada vídeo posible, medido por el audio cuando se
+  puede (al milisegundo) y por la imagen si no. En terminal:
+  `remaster compare mux-options|mux`.
 
 ### Fixed
 - **Lanzar solo el paso 11 fallaba con «Falta …mkv».** Sin `--name` (la UI

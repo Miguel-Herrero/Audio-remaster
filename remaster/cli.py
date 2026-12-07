@@ -1398,5 +1398,32 @@ def compare_render(report_dir: Path = typer.Argument(..., help="Carpeta del info
     print(render(report_dir.expanduser()))
 
 
+@compare_app.command("mux-options")
+def compare_mux_options(report_dir: Path = typer.Argument(..., help="Carpeta del informe")) -> None:
+    """Pistas que se pueden montar desde una comparativa, con la propuesta marcada (JSON)."""
+    import json as _json
+
+    from .compare.mux import options
+
+    data = _json.loads((report_dir.expanduser() / "data.json").read_text())
+    print(_json.dumps(options(data), ensure_ascii=False, indent=1))
+
+
+@compare_app.command("mux")
+def compare_mux(
+    report_dir: Path = typer.Argument(..., help="Carpeta del informe (con mux.json)"),
+    overwrite: bool = typer.Option(False, "--overwrite", help="Sustituir el archivo de salida si ya existe"),
+    no_check: bool = typer.Option(False, "--no-check", help="No comprobar la sincronia del resultado"),
+    check_only: bool = typer.Option(False, "--check-only", help="Solo comprobar un montaje ya hecho"),
+) -> None:
+    """Monta la version definitiva segun <informe>/mux.json (lo escribe la pestana Comparar)."""
+    import json as _json
+
+    from .compare.mux import mux
+
+    result = mux(report_dir.expanduser(), overwrite=overwrite, check=not no_check, check_only=check_only)
+    print(_json.dumps({"out": result["out"], "checks": result["checks"]}, ensure_ascii=False))
+
+
 if __name__ == "__main__":
     app()

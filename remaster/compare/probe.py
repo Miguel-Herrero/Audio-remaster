@@ -214,9 +214,11 @@ def probe(path: Path, key: str) -> Source:
             })
             n_audio += 1
         elif s.get("codec_type") == "subtitle":
-            src.subtitles.append({"lang": t.get("language", "und"), "codec": s.get("codec_name", ""),
+            src.subtitles.append({"index": len(src.subtitles),  # -map 0:s:<index>
+                                  "lang": t.get("language", "und"), "codec": s.get("codec_name", ""),
                                   "title": t.get("title", ""),
-                                  "forced": bool((s.get("disposition") or {}).get("forced"))})
+                                  "forced": bool((s.get("disposition") or {}).get("forced")),
+                                  "default": bool((s.get("disposition") or {}).get("default"))})
     if not v:
         if not src.audio:
             src.warnings.append("Sin pistas de vídeo ni de audio.")

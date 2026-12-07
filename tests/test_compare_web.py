@@ -152,3 +152,66 @@ def test_network_mounts_parse_macos_and_linux(monkeypatch):
     assert web._network_mounts() == [("/Volumes/minipc-data", "smbfs"), ("/mnt/nas", "nfs4")]
     assert web._is_remote("/Volumes/minipc-data/downloads/x.mkv", web._network_mounts())
     assert not web._is_remote("/Volumes/minipc-data2/x.mkv", web._network_mounts())
+
+
+def _report(tmp_path, slug="peli", audio=None):
+    d = tmp_path / "informes" / slug
+    d.mkdir(parents=True)
+    data = {"name": "Peli", "sources": [
+        {"key": "v1", "name": "a.mkv", "path": str(tmp_path / "a.mkv"), "bluray": False, "width": 1920,
+         "height": 1080, "codec": "h264", "subtitles": []},
+        {"key": "v2", "name": "b.flac", "path": str(tmp_path / "b.flac"), "bluray": False, "width": 0,
+         "height": 0, "subtitles": []}],
+        "plan": {"video": "v1"}, "metrics": {}, "audio": audio or {}}
+    (d / "data.json").write_text(json.dumps(data))
+    return d
+
+
+def test_mux_options_ask_to_redo_old_reports(tmp_path):
+    _report(tmp_path)
+    with pytest.raises(HTTPException) as e:
+        web.api_compare_mux_options("peli")
+    assert e.value.status_code == 409 and "repítela" in e.value.detail
+
+
+def test_mux_does_not_leave_the_reports_folder(tmp_path):
+    _report(tmp_path)
+    for slug in ("..", "../..", "peli/.."):
+        with pytest.raises(HTTPException):
+            web.api_compare_mux_options(slug)
+
+
+def test_mux_refuses_a_track_without_a_measured_shift(tmp_path, monkeypatch):
+    started = []
+    monkeypatch.setattr(web, "_start_job", lambda *a, **k: started.append(a))
+    _report(tmp_path, audio={"videos": ["v1"], "tracks": [], "groups": [], "mappings": {}})
+    with pytest.raises(HTTPException) as e:
+        web.api_compare_mux_run("peli", {"video": "v1", "out": str(tmp_path / "x.mkv"), "tracks": [
+            {"id": "v2.a0", "src": "v2", "type": "audio", "index": 0, "sync_ms": None}]})
+    assert "sin desfase" in e.value.detail
+    assert not started
+
+
+def test_mux_writes_the_plan_and_starts_the_job(tmp_path, monkeypatch):
+    started = []
+    monkeypatch.setattr(web, "_start_job", lambda *a, **k: started.append((a, k)) or web.JSONResponse({"job_id": "x"}))
+    d = _report(tmp_path, audio={"videos": ["v1"], "tracks": [], "groups": [], "mappings": {}})
+    web.api_compare_mux_run("peli", {"video": "v1", "out": str(tmp_path / "Peli.mkv"), "title": "Peli", "tracks": [
+        {"id": "v2.a0", "src": "v2", "type": "audio", "index": 0, "lang": "spa", "name": "Castellano",
+         "default": True, "sync_ms": -118, "extra": "fuera"}]})
+    plan = json.loads((d / "mux.json").read_text())
+    assert plan["tracks"][0]["sync_ms"] == -118 and "extra" not in plan["tracks"][0]
+    (args, kwargs), = started
+    assert args[1] == ["compare", "mux", str(d)] and kwargs["kind"] == "mux"
+
+
+def test_the_jobs_find_their_commands_when_run_as_a_module():
+    """Los jobs lanzan `python -m remaster.cli`: un comando definido después
+    del `if __name__ == "__main__"` no existe ahí aunque los tests lo vean."""
+    import subprocess
+    import sys
+
+    for cmd in ("analyze", "mux", "mux-options"):
+        r = subprocess.run([sys.executable, "-m", "remaster.cli", "compare", cmd, "--help"],
+                           capture_output=True, text=True)
+        assert r.returncode == 0, (cmd, r.stdout + r.stderr)

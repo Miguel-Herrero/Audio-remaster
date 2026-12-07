@@ -175,7 +175,28 @@ label { font-size: .9rem; }
 .reports { display: grid; gap: .4rem; }
 .report { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; align-items: center; border: 1px solid var(--line-soft); border-radius: 8px; padding: .5rem .7rem; background: var(--bg-raised); font-size: .86rem; }
 .report .sub { color: var(--fg-faint); font-size: .76rem; grid-column: 1; }
-.report a { grid-row: span 2; }
+.report .acts { grid-row: span 2; display: flex; gap: .6rem; align-items: center; }
+.report .acts button { font-size: .78rem; padding: .15rem .5rem; }
+.mux-list { display: grid; gap: .3rem; }
+.mux-row { display: grid; grid-template-columns: 1.3rem 2.6rem 2.2rem minmax(0, 1.2fr) minmax(0, 1fr) 6.4rem 5.6rem 4.8rem; gap: .45rem; align-items: center; font-size: .82rem; padding: .3rem .45rem; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--bg-sunken); }
+.mux-row.off { opacity: .55; }
+.mux-row .k { font-family: var(--mono); font-weight: 600; color: var(--accent); font-size: .76rem; }
+.mux-row .what { min-width: 0; }
+.mux-row .what .d { color: var(--fg-faint); font-size: .74rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mux-row input[type=text] { min-width: 0; font-size: .8rem; padding: .15rem .35rem; }
+.mux-row input[type=number] { width: 100%; font-size: .78rem; padding: .15rem .3rem; font-variant-numeric: tabular-nums; }
+.mux-row .mv { display: flex; gap: .1rem; }
+.mux-row .mv button { font-size: .7rem; padding: 0 .25rem; line-height: 1.2; }
+.mux-row .flag { font-size: .74rem; color: var(--fg-dim); white-space: nowrap; }
+.mux-row .note { grid-column: 4 / -1; font-size: .74rem; color: var(--running); }
+.mux-row .note.bad { color: var(--error); }
+.mux-videos { display: grid; gap: .3rem; }
+.mux-videos label { font-size: .84rem; display: flex; gap: .5rem; align-items: baseline; }
+.mux-videos .d { color: var(--fg-faint); font-size: .76rem; }
+#mux-panel h4 { font-size: .8rem; color: var(--fg-dim); font-weight: 550; margin: .2rem 0 .3rem; }
+.mux-checks { display: grid; gap: .2rem; font-size: .82rem; }
+.mux-checks .okc { color: var(--accent); }
+#mux-log-wrap summary { font-size: .82rem; color: var(--fg-dim); cursor: pointer; user-select: none; }
 
 /* ---------- guia ("Como funciona") ---------- */
 .guide { display: grid; gap: 2rem; max-width: 760px; }
@@ -334,7 +355,7 @@ table.mini th { color: var(--fg-faint); font-weight: 500; }
 .runbar .what { font-size: .85rem; color: var(--fg-dim); }
 #log-wrap, #sep-log-wrap, #cmp-log-wrap { margin-top: .5rem; }
 #log-wrap summary, #sep-log-wrap summary, #cmp-log-wrap summary { font-size: .82rem; color: var(--fg-dim); cursor: pointer; user-select: none; }
-#log, #sep-log, #cmp-log {
+#log, #sep-log, #cmp-log, #mux-log {
   background: var(--bg-sunken); border: 1px solid var(--line-soft); border-radius: 8px;
   padding: .7rem .8rem; max-height: 320px; overflow-y: auto; margin-top: .5rem;
   font-family: var(--mono); font-size: .78rem; white-space: pre-wrap; color: var(--fg-dim);
@@ -507,6 +528,40 @@ table.mini th { color: var(--fg-faint); font-weight: 500; }
     <div class="panel">
       <h3>Comparativas hechas</h3>
       <div class="reports" id="cmp-reports"><div class="hint">ninguna todavía</div></div>
+    </div>
+
+    <!-- Montar la version definitiva: `remaster compare mux` con el plan que
+         se arma aqui (remaster/compare/mux.py). -->
+    <div class="panel" id="mux-panel" style="display:none">
+      <h3>Montar versión definitiva · <span id="mux-name"></span></h3>
+      <p class="hint" style="margin:0">Elige el vídeo y las pistas; se juntan en un MKV nuevo sin recodificar, con el
+        desfase que midió la comparativa. Los originales no se tocan. Al acabar se comprueba que cada pista
+        quedó en su sitio.</p>
+      <div><h4>Vídeo</h4><div class="mux-videos" id="mux-videos"></div></div>
+      <div><h4>Audio</h4><div class="mux-list" id="mux-audio"></div></div>
+      <div><h4>Subtítulos</h4><div class="mux-list" id="mux-subs"></div></div>
+      <div class="lab-field">
+        <label for="mux-out">Archivo nuevo</label>
+        <input type="text" id="mux-out" spellcheck="false">
+      </div>
+      <div class="lab-field">
+        <label for="mux-title">Título dentro del MKV</label>
+        <input type="text" id="mux-title" spellcheck="false">
+      </div>
+      <div class="lab-opts">
+        <label><input type="checkbox" id="mux-overwrite"> sustituir el archivo si ya existe</label>
+      </div>
+      <div class="runbar">
+        <button class="primary" id="mux-btn">Montar</button>
+        <button class="ghost" id="mux-cancel" style="display:none">Cancelar</button>
+        <span class="chip" id="mux-status" style="display:none"></span>
+        <button class="ghost" id="mux-close">cerrar</button>
+      </div>
+      <div class="mux-checks" id="mux-checks"></div>
+      <details id="mux-log-wrap">
+        <summary>ver salida</summary>
+        <pre id="mux-log"></pre>
+      </details>
     </div>
   </div>
 </div>
@@ -1971,16 +2026,230 @@ async function loadReports() {
     const d = await api('/api/compare/reports');
     $('cmp-reports').innerHTML = d.reports.length ? d.reports.map(r => `
       <div class="report"><span><b>${escapeHtml(r.name)}</b></span>
-        <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener">abrir ↗</a>
+        <span class="acts"><button class="ghost" data-mux="${escapeHtml(r.slug)}">montar…</button>
+          <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener">abrir ↗</a></span>
         <span class="sub">${escapeHtml(r.created.replace('T', ' ').slice(0, 16))} · ${r.files} archivos${r.languages.length ? ' · ' + r.languages.map(escapeHtml).join(', ') : ''}${r.freed_bytes ? ' · sobran ' + fmtBytes(r.freed_bytes) : ''}</span></div>`).join('')
       : '<div class="hint">ninguna todavía</div>';
   } catch (e) {}
 }
 
+// ---------------------------------------------------------------- montar
+// La propuesta (qué pistas, con qué desfase hacia cada vídeo) viene hecha de
+// /api/compare/mux/<slug>; aquí solo se elige y se ordena.
+let muxSlug = null;
+let muxOpts = null;
+let muxVideo = null;
+let muxRows = {};            // id -> {on, name, def, forced, ms}
+let muxOrder = { audio: [], subtitle: [] };
+let muxJob = null;
+let muxTimer = null;
+
+$('cmp-reports').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mux]');
+  if (b) openMux(b.dataset.mux);
+});
+$('mux-close').addEventListener('click', () => { $('mux-panel').style.display = 'none'; muxSlug = null; });
+
+async function openMux(slug) {
+  try {
+    muxOpts = await api(`/api/compare/mux/${encodeURIComponent(slug)}`);
+  } catch (e) { toast(e.message, 'bad'); return; }
+  muxSlug = slug;
+  muxVideo = muxOpts.video;
+  muxRows = {};
+  const all = [...muxOpts.audio, ...muxOpts.subtitles];
+  for (const t of all) {
+    const s = t.sync[muxVideo];
+    muxRows[t.id] = { on: t.recommended && s.ok && (s.constant || t.src === muxVideo), name: t.name,
+                      def: false, forced: !!t.forced, ms: null };
+  }
+  muxOrder.audio = muxOpts.audio.map(t => t.id);
+  muxOrder.subtitle = muxOpts.subtitles.map(t => t.id);
+  // por defecto: el primer audio elegido y, si los hay, sus subtítulos forzados
+  const firstA = muxOpts.audio.find(t => muxRows[t.id].on);
+  if (firstA) {
+    muxRows[firstA.id].def = true;
+    const forced = muxOpts.subtitles.find(t => muxRows[t.id].on && t.forced && t.lang === firstA.lang);
+    if (forced) muxRows[forced.id].def = true;
+  }
+  $('mux-name').textContent = muxOpts.name;
+  $('mux-out').value = muxOpts.out;
+  $('mux-title').value = muxOpts.title;
+  $('mux-overwrite').checked = false;
+  $('mux-status').style.display = 'none';
+  $('mux-log').textContent = '';
+  paintMux();
+  paintMuxChecks(muxOpts.last);
+  $('mux-panel').style.display = '';
+  $('mux-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function muxTrack(id) { return muxOpts.audio.find(t => t.id === id) || muxOpts.subtitles.find(t => t.id === id); }
+
+function muxSync(t) {
+  if (t.src === muxVideo) return { ms: 0, ok: true, constant: true, note: '' };
+  return t.sync[muxVideo] || { ms: null, ok: false, note: 'sin medida' };
+}
+
+function muxViaText(s) {
+  const via = !s.via ? '' : s.via === 'imagen' ? 'medido por la imagen (±1 fotograma)'
+    : s.via.startsWith('audio de') ? `medido por el ${s.via} (otro idioma)`
+    : `medido por el audio: ${s.via}`;
+  return 'desfase en ms (positivo = retrasar)' + (via ? ' · ' + via : '');
+}
+
+function paintMux() {
+  $('mux-videos').innerHTML = muxOpts.videos.map(v => `
+    <label><input type="radio" name="mux-video" value="${escapeHtml(v.key)}" ${v.key === muxVideo ? 'checked' : ''} ${v.bluray ? 'disabled' : ''}>
+      <span class="k">${escapeHtml(v.key)}</span> ${escapeHtml(v.desc)}${v.rank === 1 ? ' · <b>el mejor</b>' : ''}
+      <span class="d">${escapeHtml(v.name)}${v.bluray ? ' · carpeta de Blu-ray: pásala a MKV para montar' : ''}</span></label>`).join('');
+  for (const kind of ['audio', 'subtitle']) {
+    const box = $(kind === 'audio' ? 'mux-audio' : 'mux-subs');
+    const ids = muxOrder[kind];
+    box.innerHTML = ids.length ? ids.map((id, i) => {
+      const t = muxTrack(id), r = muxRows[id], s = muxSync(t);
+      const ms = r.ms != null ? r.ms : (s.ms != null ? s.ms : '');
+      let note = '';
+      if (t.src !== muxVideo && !s.ok) note = `<span class="note bad">${escapeHtml(s.note || 'sin desfase medido: no se puede unir')}</span>`;
+      else if (t.src !== muxVideo && !s.constant) note = `<span class="note">${escapeHtml(s.note)}</span>`;
+      else if (t.commentary) note = '<span class="note" style="color:var(--fg-faint)">comentario</span>';
+      return `<div class="mux-row ${r.on ? '' : 'off'}" data-id="${escapeHtml(id)}">
+        <input type="checkbox" data-f="on" ${r.on ? 'checked' : ''} ${(t.src !== muxVideo && !s.ok) ? 'disabled' : ''}>
+        <span class="mv"><button class="ghost" data-mv="-1" ${i ? '' : 'disabled'}>▲</button><button class="ghost" data-mv="1" ${i < ids.length - 1 ? '' : 'disabled'}>▼</button></span>
+        <span class="k">${escapeHtml(t.src)}</span>
+        <span class="what"><b>${escapeHtml(t.lang_name)}</b> ${escapeHtml(t.desc)}${t.recommended ? ' ★' : ''}<span class="d">${escapeHtml(t.title || '')}</span></span>
+        <input type="text" data-f="name" value="${escapeHtml(r.name)}" spellcheck="false" title="nombre de la pista">
+        <label class="flag"><input type="checkbox" data-f="def" ${r.def ? 'checked' : ''}> por defecto</label>
+        ${kind === 'subtitle' ? `<label class="flag"><input type="checkbox" data-f="forced" ${r.forced ? 'checked' : ''}> forzados</label>` : '<span></span>'}
+        <input type="number" data-f="ms" step="1" value="${ms}" ${t.src === muxVideo ? 'disabled' : ''} title="${escapeHtml(muxViaText(s))}">
+        ${note}</div>`;
+    }).join('') : '<div class="hint">ninguna</div>';
+  }
+}
+
+$('mux-videos').addEventListener('change', (e) => {
+  if (e.target.name !== 'mux-video') return;
+  muxVideo = e.target.value;
+  for (const [id, r] of Object.entries(muxRows)) {
+    r.ms = null;  // el desfase depende del vídeo
+    const s = muxSync(muxTrack(id));
+    if (!s.ok) r.on = false;
+  }
+  paintMux();
+});
+
+for (const box of ['mux-audio', 'mux-subs']) {
+  $(box).addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mv]');
+    if (!b) return;
+    const id = b.closest('.mux-row').dataset.id;
+    const kind = muxTrack(id).type;
+    const arr = muxOrder[kind], i = arr.indexOf(id), j = i + Number(b.dataset.mv);
+    if (j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    paintMux();
+  });
+  $(box).addEventListener('change', (e) => {
+    const row = e.target.closest('.mux-row');
+    if (!row) return;
+    const id = row.dataset.id, r = muxRows[id], f = e.target.dataset.f;
+    if (f === 'on') r.on = e.target.checked;
+    else if (f === 'def') {
+      const kind = muxTrack(id).type;
+      if (e.target.checked) for (const o of muxOrder[kind]) muxRows[o].def = false;  // uno por tipo
+      r.def = e.target.checked;
+      if (r.def) r.on = true;
+    } else if (f === 'forced') r.forced = e.target.checked;
+    else if (f === 'ms') r.ms = e.target.value === '' ? null : Math.round(Number(e.target.value));
+    paintMux();
+  });
+  $(box).addEventListener('input', (e) => {
+    if (e.target.dataset.f !== 'name') return;
+    muxRows[e.target.closest('.mux-row').dataset.id].name = e.target.value;
+  });
+}
+
+function muxPlan() {
+  const tracks = [];
+  for (const kind of ['audio', 'subtitle']) {
+    for (const id of muxOrder[kind]) {
+      const t = muxTrack(id), r = muxRows[id];
+      if (!r.on) continue;
+      const s = muxSync(t);
+      tracks.push({ id, src: t.src, type: t.type, index: t.index, lang: t.lang, name: r.name,
+                    default: r.def, forced: r.forced,
+                    sync_ms: t.src === muxVideo ? 0 : (r.ms != null ? r.ms : s.ms) });
+    }
+  }
+  return { video: muxVideo, out: $('mux-out').value.trim(), title: $('mux-title').value.trim(),
+           overwrite: $('mux-overwrite').checked, tracks };
+}
+
+$('mux-btn').addEventListener('click', async () => {
+  try {
+    const d = await post(`/api/compare/mux/${encodeURIComponent(muxSlug)}`, muxPlan());
+    $('mux-log').textContent = '';
+    $('mux-checks').innerHTML = '';
+    watchMuxJob(d.job_id);
+  } catch (e) { toast(e.message, 'bad'); }
+});
+$('mux-cancel').addEventListener('click', () => cancelJob(muxJob));
+
+function muxStatus(text, kind) {
+  const el = $('mux-status');
+  el.style.display = '';
+  el.textContent = text;
+  el.className = 'chip ' + (kind || '');
+}
+
+function watchMuxJob(jobId) {
+  muxJob = jobId;
+  $('mux-btn').disabled = true;
+  $('mux-cancel').style.display = '';
+  if (muxTimer) clearInterval(muxTimer);
+  muxTimer = setInterval(async () => {
+    let data;
+    try { data = await api(`/api/jobs/${jobId}`); }
+    catch (e) { clearInterval(muxTimer); muxTimer = null; return; }
+    $('mux-log').textContent = data.log;
+    $('mux-log').scrollTop = $('mux-log').scrollHeight;
+    if (data.status === 'running') {
+      const last = (data.log.trim().split('\n').pop() || '').replace(/^\[\s*[\d.]+s\]\s*/, '');
+      muxStatus(`${fmtSeconds(data.seconds)} · ${last.slice(0, 70)}`, '');
+      return;
+    }
+    clearInterval(muxTimer);
+    muxTimer = null;
+    muxJob = null;
+    $('mux-btn').disabled = false;
+    $('mux-cancel').style.display = 'none';
+    if (data.status === 'done') {
+      muxStatus(`listo en ${fmtSeconds(data.seconds)}`, 'ok');
+      toast('Versión definitiva montada.', 'ok');
+      try { paintMuxChecks((await api(`/api/compare/mux/${encodeURIComponent(muxSlug)}`)).last); } catch (e) {}
+    } else if (data.status === 'cancelled') {
+      muxStatus('cancelado', '');
+    } else {
+      muxStatus('error', 'bad');
+      toast('El montaje ha fallado. Mira la salida.', 'bad');
+      $('mux-log-wrap').open = true;
+    }
+  }, 1200);
+}
+
+function paintMuxChecks(last) {
+  if (!last) { $('mux-checks').innerHTML = ''; return; }
+  const checks = Object.entries(last.checks || {});
+  $('mux-checks').innerHTML = `<div>Último montaje: <code>${escapeHtml(last.out)}</code> (${fmtBytes(last.size)})</div>` +
+    (checks.length ? checks.map(([id, c]) => `<div class="${c.ok ? 'okc' : c.ok === false ? 'warnc' : ''}">
+      ${c.ok ? '✓' : c.ok === false ? '⚠' : '·'} <span class="k">${escapeHtml(id)}</span> ${escapeHtml(c.note)}</div>`).join('')
+      : '<div class="hint">todas las pistas venían del archivo del vídeo: nada que comprobar</div>');
+}
+
 // ---------------------------------------------------------------- atajos
 document.addEventListener('keydown', (e) => {
   const separar = currentView === 'separar';
-  if (e.key === 'Escape') { cancelJob(currentView === 'comparar' ? cmpJob : separar ? sepJob : runJob); return; }
+  if (e.key === 'Escape') { cancelJob(currentView === 'comparar' ? (muxJob || cmpJob) : separar ? sepJob : runJob); return; }
   if (e.target.matches('input, select, textarea')) return;
   if (currentView === 'guia' || currentView === 'comparar') return;
   if (e.key === 'Enter') {

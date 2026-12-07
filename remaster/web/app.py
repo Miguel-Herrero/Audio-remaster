@@ -82,7 +82,7 @@ class Job:
     events_path: Optional[Path] = None
     started_at: float = field(default_factory=time.time)
     finished_at: Optional[float] = None
-    kind: str = "pipeline"  # pipeline | msst | fetch
+    kind: str = "pipeline"  # pipeline | msst | fetch | compare | mux
     cancelled: bool = False
     # La ultima linea vino de un "\r" (una barra de progreso reescribiendose)
     # y la siguiente debe sustituirla en vez de acumularse.
@@ -1078,6 +1078,56 @@ def api_compare_reports() -> JSONResponse:
             })
     reports.sort(key=lambda r: r["created"], reverse=True)
     return JSONResponse({"out_dir": str(out), "reports": reports})
+
+
+def _report_dir(slug: str) -> Path:
+    out = _compare_out_dir().resolve()
+    d = (out / slug).resolve()
+    if d.parent != out or not (d / "data.json").is_file():
+        raise HTTPException(404, "comparativa no encontrada")
+    return d
+
+
+@app.get("/api/compare/mux/{slug}")
+def api_compare_mux_options(slug: str) -> JSONResponse:
+    """Pistas de la comparativa para montar la version definitiva, con la propuesta marcada."""
+    from ..compare.mux import RESULT_FILE, options
+
+    d = _report_dir(slug)
+    try:
+        opts = options(json.loads((d / "data.json").read_text(encoding="utf-8")))
+    except SystemExit as exc:
+        raise HTTPException(409, str(exc)) from exc
+    result = d / RESULT_FILE
+    opts["last"] = json.loads(result.read_text(encoding="utf-8")) if result.is_file() else None
+    return JSONResponse(opts)
+
+
+@app.post("/api/compare/mux/{slug}")
+def api_compare_mux_run(slug: str, payload: dict) -> JSONResponse:
+    from ..compare.mux import PLAN_FILE, validate
+
+    d = _report_dir(slug)
+    data = json.loads((d / "data.json").read_text(encoding="utf-8"))
+    plan = {
+        "video": payload.get("video"),
+        "out": _clean_path(str(payload.get("out") or "")),
+        "title": (payload.get("title") or "").strip(),
+        "tracks": [
+            {k: t.get(k) for k in ("id", "src", "type", "index", "lang", "name", "default", "forced", "sync_ms")}
+            for t in payload.get("tracks") or []
+        ],
+    }
+    errs = validate(plan, data)
+    if errs:
+        raise HTTPException(400, " ".join(errs))
+    if Path(plan["out"]).expanduser().exists() and not payload.get("overwrite"):
+        raise HTTPException(409, f"Ya existe {plan['out']}")
+    (d / PLAN_FILE).write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
+    command = ["compare", "mux", str(d)]
+    if payload.get("overwrite"):
+        command.append("--overwrite")
+    return _start_job(Path(plan["out"]).name, command, kind="mux")
 
 
 @app.get("/compare/{slug}/{rest:path}")

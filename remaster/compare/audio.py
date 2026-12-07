@@ -655,12 +655,22 @@ def consensus(values: list[float], tol: float = 0.02) -> tuple[float | None, int
     return float(np.median(near)), int(len(near))
 
 
-def remux_shift(t: dict, video_key: str, anchor_track: dict | None, group: dict,
-                maps: dict[str, Mapping], anchors: list[float]) -> dict | None:
+def pair_lags(pairs: dict, a: str, b: str) -> dict[int, float]:
+    """Retraso de la pista b respecto de la a en cada fragmento (solo las medidas fiables)."""
+    p, sign = pairs.get((a, b)), 1
+    if p is None:
+        p, sign = pairs.get((b, a)), -1
+    return {int(k): sign * v for k, v in ((p or {}).get("lags") or {}).items()}
+
+
+def remux_shift(t: dict, video_key: str, anchor_track: dict | None, group: dict | None,
+                maps: dict[str, Mapping], anchors: list[float], lags: dict[int, float] | None = None) -> dict | None:
     """Desfase para poner la pista `t` sobre el vídeo de `video_key` (mkvmerge --sync).
 
-    Se supone que `anchor_track` (una pista del mismo idioma, a ser posible del
-    archivo de destino) está en sincronía con su propio vídeo. Positivo = retrasar.
+    `lags` (o, si no se dan, los de `anchor_track` en `group`) es el retraso de t
+    respecto de una pista que se da por buena: una de un archivo sincronizado
+    por imagen. Sin ellos se supone que t va en sincronía con su propio vídeo.
+    Positivo = retrasar.
     """
     if t["key"] == video_key:
         return {"ms": 0, "constant": True, "note": "ya está en ese archivo"}
@@ -670,19 +680,16 @@ def remux_shift(t: dict, video_key: str, anchor_track: dict | None, group: dict,
     if abs(mt.speed - mv.speed) > 1e-3:
         return {"ms": None, "constant": False,
                 "note": "velocidad distinta (PAL frente a cine): habría que reajustar la duración del audio"}
+    if lags is None and anchor_track and anchor_track["id"] != t["id"]:
+        lags = pair_lags(group["pairs"], anchor_track["id"], t["id"])
+    if not mv.synced or (lags is None and not mt.synced):
+        return {"ms": None, "constant": False,
+                "note": "no pude situar este archivo respecto de ese vídeo: ni la imagen ni el audio coinciden lo bastante"}
     shifts = []
     for i, tr in enumerate(anchors):
-        d = 0.0
-        if anchor_track and anchor_track["id"] != t["id"]:
-            pair = group["pairs"].get((anchor_track["id"], t["id"]))
-            sign = 1
-            if pair is None:
-                pair = group["pairs"].get((t["id"], anchor_track["id"]))
-                sign = -1
-            if not pair or i not in (pair.get("lags") or {}):
-                continue
-            # retraso del audio de t respecto a su propio vídeo, tomando la ancla como buena
-            d = sign * pair["lags"][i]
+        if lags is not None and i not in lags:
+            continue
+        d = lags[i] if lags is not None else 0.0
         shifts.append(mv.at(i, tr) - mt.at(i, tr) - d)
     if not shifts:
         return None
@@ -694,6 +701,24 @@ def remux_shift(t: dict, video_key: str, anchor_track: dict | None, group: dict,
                 "note": f"el desfase no es constante (varía {spread:.2f} s entre fragmentos): "
                         "otro montaje o audio de otra fuente; comprueba a oído antes de unirlo"}
     return {"ms": ms, "constant": True, "agree": n, "measured": len(shifts), "note": ""}
+
+
+def cross_lags(t: dict, refs: list[dict], feats: dict, envs: dict, centers: dict, length: int) -> dict | None:
+    """Sitúa una pista de un archivo sin vídeo sincronizado midiéndola contra
+    pistas de archivos que sí lo están, también de otro idioma: música y efectos
+    suelen ser los mismos. Devuelve el retraso por fragmento respecto de la mejor.
+    """
+    best = None
+    for r in refs:
+        p = compare_group([r, t], feats, centers, length, envs)["pairs"][(r["id"], t["id"])]
+        lags = {int(k): v for k, v in (p.get("lags") or {}).items()}
+        if len(lags) < 2:
+            continue
+        _, n = consensus(list(lags.values()))
+        score = (n, r["lang"] == t["lang"], p["corr"] or 0)
+        if n >= 2 and (best is None or score > best[0]):
+            best = (score, r["id"], lags)
+    return {"ref": best[1], "lags": best[2]} if best else None
 
 
 # --------------------------------------------------------------- orquestación
@@ -796,16 +821,81 @@ def analyze(sources: list[Source], sync: dict | None, ref_key: str, work: Path, 
     # Agrupar por idioma y comparar dentro de cada idioma.
     order = video_rank or [s.key for s in sources]
     best_video = next((k for k in order if by_key.get(k) and by_key[k].has_video), None)
-    groups = []
-    for code in sorted({t["lang"] for t in todo}, key=_lang_order):
+    videos = [k for k in order if by_key.get(k) and by_key[k].has_video and maps[k].synced]
+    codes = sorted({t["lang"] for t in todo}, key=_lang_order)
+    cmps, rankings, all_pairs = {}, {}, {}
+    for code in codes:
         g_tracks = [t for t in todo if t["lang"] == code]
-        cmp = compare_group(g_tracks, feats, centers, length, envs)
+        cmps[code] = cmp = compare_group(g_tracks, feats, centers, length, envs)
         _mark_band_limited(g_tracks, cmp)
         # a igual calidad, la que ya está en el archivo del mejor vídeo: ahorra un remux
-        ranked = sorted(g_tracks, key=lambda t: (*quality_key(t), t["key"] == best_video), reverse=True)
+        rankings[code] = sorted(g_tracks, key=lambda t: (*quality_key(t), t["key"] == best_video), reverse=True)
+        all_pairs.update(cmp["pairs"])
+
+    # Pistas de archivos sin vídeo sincronizado (audios sueltos): se sitúan por el audio.
+    refs = [t for t in todo if maps[t["key"]].synced and any(f is not None for f in feats[t["id"]])]
+    xlags = {}
+    for t in todo:
+        if not maps[t["key"]].synced:
+            x = cross_lags(t, [r for r in refs if r["key"] != t["key"]], feats, envs, centers, length)
+            if x:
+                xlags[t["id"]] = x
+
+    def related(a: str, b: str) -> dict | None:
+        """La pareja (a, b) si es el mismo doblaje: solo entonces su desfase vale como medida."""
+        p = all_pairs.get((a, b)) or all_pairs.get((b, a))
+        return p if p and p["corr"] is not None and p["corr"] >= SAME_DUB else None
+
+    def via_audio(x_key: str, v: str) -> tuple[dict, dict[int, float], str] | None:
+        """La mejor pareja del mismo doblaje entre el archivo x y el v: el audio
+        da el desfase al milisegundo; la imagen, al fotograma."""
+        best = None
+        for x in todo:
+            if x["key"] != x_key:
+                continue
+            for y in rankings.get(x["lang"], []):
+                p = related(x["id"], y["id"]) if y["key"] == v else None
+                lags = pair_lags(all_pairs, y["id"], x["id"]) if p else {}
+                if len(lags) >= 2 and (best is None or p["corr"] > best[0]):
+                    best = (p["corr"], x, lags, f"{x['id']}↔{y['id']}")
+        return best[1:] if best else None
+
+    def with_via(r: dict | None, via: str) -> dict | None:
+        return {**r, "via": via} if r else r
+
+    def shift_to(t: dict, v: str, picture: bool = False) -> dict | None:
+        """Desfase de la pista t (o del archivo entero si no tiene id) sobre el vídeo v.
+
+        `picture`: para subtítulos, que van con la imagen; a un fotograma de
+        precisión les sobra.
+        """
+        if t["key"] == v:
+            return remux_shift(t, v, None, None, maps, anchors)
+        if picture and maps[t["key"]].synced:
+            return with_via(remux_shift(t, v, None, None, maps, anchors), "imagen")
+        for a in rankings.get(t.get("lang"), []):  # la misma pista en ese archivo: lo más fino
+            if a["key"] == v and related(a["id"], t["id"]):
+                lags = pair_lags(all_pairs, a["id"], t["id"])
+                if len(lags) >= 2:
+                    return with_via(remux_shift(t, v, None, None, maps, anchors, lags=lags), a["id"])
+        bridge = via_audio(t["key"], v)  # otra pista del mismo archivo que sí está en v
+        if bridge:
+            x, lags, via = bridge
+            return with_via(remux_shift(x, v, None, None, maps, anchors, lags=lags), via)
+        if maps[t["key"]].synced:
+            return with_via(remux_shift(t, v, None, None, maps, anchors), "imagen")
+        x = xlags.get(t.get("id")) or next((xlags[o["id"]] for o in todo if o["key"] == t["key"]
+                                            and o["id"] in xlags), None)
+        if x:
+            return with_via(remux_shift(t, v, None, None, maps, anchors, lags=x["lags"]), f"audio de {x['ref']}")
+        return remux_shift(t, v, None, None, maps, anchors)
+
+    groups = []
+    for code in codes:
+        g_tracks, cmp, ranked = [t for t in todo if t["lang"] == code], cmps[code], rankings[code]
         best = ranked[0]
         anchor = next((t for t in ranked if best_video and t["key"] == best_video), best)
-        shift = remux_shift(best, best_video, anchor, cmp, maps, anchors) if best_video else None
+        shift = shift_to(best, best_video) if best_video else None
         mixes = [sorted(m, key=lambda i: [x["id"] for x in ranked].index(i)) for m in cmp["mixes"]]
         mixes.sort(key=lambda m: [x["id"] for x in ranked].index(m[0]))
         dubs = [sorted(d, key=lambda i: [x["id"] for x in ranked].index(i)) for d in cmp["dubs"]]
@@ -824,10 +914,19 @@ def analyze(sources: list[Source], sync: dict | None, ref_key: str, work: Path, 
         })
     for t in tracks:
         t["clips"] = clips.get(t["id"], {})
+        # para montar la versión definitiva con cualquier vídeo, no solo el recomendado
+        t["shifts"] = {v: shift_to(t, v) for v in videos}
+        if t["id"] in xlags:
+            t["synced_by"] = xlags[t["id"]]["ref"]
+    mappings = {}
+    for k, m in maps.items():
+        # desfase del archivo entero, para sus subtítulos
+        mappings[k] = {"synced": m.synced, "speed": round(m.speed, 5), "note": m.note,
+                       "shift_to": {v: shift_to({"id": "", "key": k}, v, picture=True) for v in videos}}
     return {
         "tracks": tracks, "groups": groups, "anchors": anchors, "best_video": best_video,
         "clip_anchors": [i for i in CLIP_ANCHORS if i < len(anchors)],
-        "mappings": {k: {"synced": m.synced, "speed": round(m.speed, 5), "note": m.note} for k, m in maps.items()},
+        "videos": videos, "mappings": mappings,
     }
 
 

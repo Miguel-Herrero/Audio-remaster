@@ -143,3 +143,16 @@ def test_the_compare_view_talks_to_existing_endpoints():
     assert called, "la vista no llama a ningun endpoint de comparar"
     routes = {getattr(r, "path", "") for r in app.routes}
     assert called <= routes, called - routes
+
+
+def test_the_mux_panel_has_its_own_log_and_talks_to_existing_endpoints():
+    """El montaje corre como otro job: log y botones propios, y su endpoint existe."""
+    from remaster.web.app import app
+
+    html = _INDEX.read_text(encoding="utf-8")
+    for element in ("mux-panel", "mux-videos", "mux-audio", "mux-subs", "mux-out", "mux-btn",
+                    "mux-cancel", "mux-status", "mux-log", "mux-checks"):
+        assert f'id="{element}"' in html, element
+    assert "`/api/compare/mux/${" in html
+    routes = {getattr(r, "path", "") for r in app.routes}
+    assert "/api/compare/mux/{slug}" in routes
