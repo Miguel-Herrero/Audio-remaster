@@ -5,6 +5,14 @@ versionado con [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Changed
+- **BS-Roformer pasa a 🥇 y BandIt Plus a 🥈**, en la pestaña Separar y en
+  el paso `separate`. BandIt Plus separa mejor los efectos, pero sus tres
+  pistas complican mucho el montaje; BS-Roformer es suficientemente bueno, y
+  BandIt Plus queda para cortes concretos. El modelo por defecto de MVSep
+  pasa de BandIt Plus a BS-Roformer 124 bands, y BS-Roformer va primero en
+  las listas.
+
 ### Added
 - **`remaster app`: Remaster.app con doble clic.** Genera en `~/Applications`
   un applet que arranca la UI desde el repo y la abre en el navegador, sin
@@ -24,7 +32,7 @@ versionado con [SemVer](https://semver.org/lang/es/).
   grupo de procesos y se quedarian huerfanas.
 - **Elegir el modelo del paso `separate`**, con `--sep-model` o desde su panel
   en la UI. Lista corta por backend en `remaster/sep_models.py`; el perfil fija
-  el de por defecto (local: BS-Roformer viperx, MVSep: BandIt Plus). Antes de
+  el de por defecto (local: BS-Roformer viperx, MVSep: BS-Roformer 124 bands). Antes de
   ejecutar, la UI enseña el tiempo estimado (local, con el historial de esta
   maquina) o los creditos (MVSep, 1 por minuto completo y aviso si pasa de los
   10 min gratuitos) y pide confirmacion. Endpoints `GET /api/sep-models` y

@@ -10,7 +10,9 @@ La forma es lo que importa aguas abajo:
   * `("me",)`: un fondo unico, musica y efectos juntos (BS-Roformer).
     En REAPER, una pista «M&E» por idioma.
   * `("music", "effects")`: fondo partido en dos (BandIt Plus). En REAPER,
-    dos pistas por idioma, sin mezclar — se ajustan por separado.
+    dos pistas por idioma, sin mezclar — se ajustan por separado. Complica
+    el montaje: por eso BS-Roformer es el de uso normal y BandIt Plus se
+    reserva para cortes concretos.
 
 El modelo por defecto de cada backend lo fija el perfil de serie; la UI y
 `remaster run --sep-model` dejan elegir otro por ejecucion. Que modelo
@@ -63,34 +65,34 @@ SEP_MODELS: tuple[SepModel, ...] = (
     # ------------------------------------------------------------- local
     SepModel(
         id="bs_roformer_viperx", backend="local",
-        label="🥈 BS-Roformer (viperx) — voz / M&E",
+        label="🥇 BS-Roformer (viperx) — voz / M&E",
         beds=(BED_ME,),
-        note="El de siempre. Deja algo de efectos en la voz. Unas 4 veces la duracion del audio (medido).",
+        note="El de uso normal: voz + M&E, lo que encaja en el montaje. Deja algo de efectos en la voz. Unas 4 veces la duracion del audio (medido).",
         engine="audio_separator",
         model_filename="model_bs_roformer_ep_317_sdr_12.9755.ckpt",
     ),
     SepModel(
         id="bandit_plus", backend="local",
-        label="🥇 BandIt Plus — voz / musica / efectos",
+        label="🥈 BandIt Plus — voz / musica / efectos",
         beds=(BED_MUSIC, BED_EFFECTS),
-        note="El que mejor separa los efectos. Solo CPU: unas 2,5 veces la duracion del audio.",
+        note="Separa mejor los efectos, pero en tres pistas: complica el montaje. Para cortes concretos. Solo CPU: unas 2,5 veces la duracion del audio.",
         engine="msst",
         msst_id="bandit_plus",
     ),
     # ------------------------------------------------------------- mvsep
     SepModel(
-        id="mvsep_bandit_plus", backend="mvsep",
-        label="🥇 BandIt Plus — voz / musica / efectos",
-        beds=(BED_MUSIC, BED_EFFECTS),
-        note="El que mejor separa los efectos (probado en s03e05).",
-        sep_type="36",
+        id="mvsep_bs_roformer_124", backend="mvsep",
+        label="🥇 BS-Roformer 124 bands (ver. 2026.07) — voz / M&E",
+        beds=(BED_ME,),
+        note="El de uso normal: voz + M&E, lo que encaja en el montaje. Deja algo de efectos en la voz (−22 dB de media).",
+        sep_type="40", add_opts={"add_opt1": "171", "add_opt2": "2"},
     ),
     SepModel(
-        id="mvsep_bs_roformer_124", backend="mvsep",
-        label="🥈 BS-Roformer 124 bands (ver. 2026.07) — voz / M&E",
-        beds=(BED_ME,),
-        note="Mejor SDR en musica, pero deja efectos en la voz (−22 dB de media).",
-        sep_type="40", add_opts={"add_opt1": "171", "add_opt2": "2"},
+        id="mvsep_bandit_plus", backend="mvsep",
+        label="🥈 BandIt Plus — voz / musica / efectos",
+        beds=(BED_MUSIC, BED_EFFECTS),
+        note="Separa mejor los efectos (probado en s03e05), pero en tres pistas: complica el montaje. Para cortes concretos.",
+        sep_type="36",
     ),
     SepModel(
         id="mvsep_bs_roformer_2025_07", backend="mvsep",

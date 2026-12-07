@@ -252,3 +252,17 @@ def test_estimate_knows_when_nothing_will_run(episode):
     assert not already_separated(layout, manifest, BY_ID["mvsep_bs_roformer_124"])
     est = estimate(layout, manifest, BY_ID["mvsep_bandit_plus"], probe=_probe(60))
     assert est["already_done"] and "Ya separado" in est["summary"]
+
+
+def test_bs_roformer_is_gold_default_and_first_for_each_backend():
+    """Decision de montaje (dic. 2026): voz + M&E para el episodio entero;
+    BandIt Plus, con sus tres pistas, solo para cortes concretos."""
+    profile = load_profile()
+    defaults = {"local": profile.local_separation.default_model,
+                "mvsep": profile.mvsep_separation.default_model}
+    for backend, default in defaults.items():
+        models = models_for(backend)
+        assert models[0].id == default
+        assert models[0].beds == ("me",) and models[0].label.startswith("🥇")
+        bandit = next(m for m in models if m.beds == ("music", "effects"))
+        assert bandit.label.startswith("🥈")

@@ -85,13 +85,15 @@ Cada backend tiene una lista corta de modelos (`remaster/sep_models.py`) y el pe
 
 | Modelo | Backend | Pistas en REAPER |
 |---|---|---|
-| 🥇 `mvsep_bandit_plus` (por defecto en MVSep) | mvsep | voz + MUSIC + FX |
-| 🥇 `bandit_plus` | local (CPU, ~2,5× la duracion) | voz + MUSIC + FX |
-| 🥈 `mvsep_bs_roformer_124` | mvsep | voz + M&E |
+| 🥇 `mvsep_bs_roformer_124` (por defecto en MVSep) | mvsep | voz + M&E |
+| 🥇 `bs_roformer_viperx` (por defecto en local) | local (~4× la duracion) | voz + M&E |
 | `mvsep_bs_roformer_2025_07` | mvsep | voz + M&E |
-| 🥈 `bs_roformer_viperx` (por defecto en local) | local (~4× la duracion) | voz + M&E |
+| 🥈 `mvsep_bandit_plus` | mvsep | voz + MUSIC + FX |
+| 🥈 `bandit_plus` | local (CPU, ~2,5× la duracion) | voz + MUSIC + FX |
 
-Con BandIt Plus la musica y los efectos van en pistas separadas, sin mezclar: EN MUSIC y EN FX suenan en el render, ES MUSIC y ES FX quedan muteadas. Cambiar de modelo invalida la cache de `separate` y vuelve a separar; los episodios separados antes de poder elegir modelo se reconocen y no se repiten. Por que gana BandIt Plus: `SH1984/pruebas-separacion.md`.
+**Regla: BS-Roformer para el episodio entero; BandIt Plus solo para cortes concretos.** BandIt Plus separa mejor los efectos de la voz, pero sus tres pistas complican mucho el montaje. BS-Roformer es suficientemente bueno, y donde deje efectos en la voz se pasa ese corte por BandIt Plus (pestaña **Separar**) y se parchea en REAPER.
+
+Con BandIt Plus la musica y los efectos van en pistas separadas, sin mezclar: EN MUSIC y EN FX suenan en el render, ES MUSIC y ES FX quedan muteadas. Cambiar de modelo invalida la cache de `separate` y vuelve a separar; los episodios separados antes de poder elegir modelo se reconocen y no se repiten. Las pruebas que hay detras: `SH1984/pruebas-separacion.md`.
 
 ## Laboratorio de separacion
 
