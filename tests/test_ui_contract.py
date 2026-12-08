@@ -74,7 +74,7 @@ def test_every_tab_has_a_view():
     """Cada boton del nav apunta a un contenedor que existe."""
     html = _INDEX.read_text(encoding="utf-8")
     views = set(re.findall(r'class="tab" data-view="(\w+)"', html))
-    assert views == {"episodes", "separar", "guia"}
+    assert views == {"episodes", "separar", "comparar", "guia"}
     for view in views:
         assert f'id="view-{view}"' in html, view
 
@@ -90,10 +90,13 @@ def test_the_separate_view_has_its_own_log_and_buttons():
 
 
 def test_both_views_can_cancel():
-    """Cancelar es requisito: una separacion en CPU puede durar mucho."""
+    """Cancelar es requisito: una separacion en CPU puede durar mucho, y una
+    comparativa de 4K por la red tambien.
+    """
     html = _INDEX.read_text(encoding="utf-8")
     assert 'id="run-cancel"' in html
     assert 'id="sep-cancel"' in html
+    assert 'id="cmp-cancel"' in html
     assert "/cancel" in html
 
 
@@ -121,3 +124,35 @@ def test_the_guide_takes_the_steps_from_the_api():
     guide = html[html.index('id="view-guia"'):html.index('<div id="toasts">')]
     for info in STEP_INFO:
         assert info.summary not in guide, f"el resumen de «{info.key}» esta copiado en la guia"
+
+
+def test_the_compare_view_has_its_own_log_and_buttons():
+    """Igual que Separar: ids propios, para que un job no pise el log de otro."""
+    html = _INDEX.read_text(encoding="utf-8")
+    for element in ("cmp-path", "cmp-browser", "cmp-selected", "cmp-btn", "cmp-cancel",
+                    "cmp-log", "cmp-status", "cmp-reports"):
+        assert f'id="{element}"' in html, element
+
+
+def test_the_compare_view_talks_to_existing_endpoints():
+    """Cada /api/compare/... que llama el HTML existe en el servidor."""
+    from remaster.web.app import app
+
+    html = _INDEX.read_text(encoding="utf-8")
+    called = set(re.findall(r"'(/api/compare/[a-z]+)", html))
+    assert called, "la vista no llama a ningun endpoint de comparar"
+    routes = {getattr(r, "path", "") for r in app.routes}
+    assert called <= routes, called - routes
+
+
+def test_the_mux_panel_has_its_own_log_and_talks_to_existing_endpoints():
+    """El montaje corre como otro job: log y botones propios, y su endpoint existe."""
+    from remaster.web.app import app
+
+    html = _INDEX.read_text(encoding="utf-8")
+    for element in ("mux-panel", "mux-videos", "mux-audio", "mux-subs", "mux-out", "mux-btn",
+                    "mux-cancel", "mux-status", "mux-log", "mux-checks"):
+        assert f'id="{element}"' in html, element
+    assert "`/api/compare/mux/${" in html
+    routes = {getattr(r, "path", "") for r in app.routes}
+    assert "/api/compare/mux/{slug}" in routes

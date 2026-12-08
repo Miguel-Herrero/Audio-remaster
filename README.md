@@ -162,6 +162,84 @@ del catalogo que trabaja nativamente a 48 kHz.
 lo soporta, asi que con audio largo tarda. Para eso esta el boton de cancelar,
 que ademas mata el arbol de procesos entero y no solo el hijo directo.
 
+## Comparar versiones
+
+La pestana **Comparar** (y `remaster compare`) es para cuando tienes varias
+descargas de la misma pelicula y quieres saber **con que video quedarte y que
+pista de audio de cada idioma**. Viene de la herramienta `video-compare` y le
+anade la comparacion de audio.
+
+- Eliges los archivos con un explorador de carpetas del propio servidor (el
+  navegador no da la ruta real de un fichero). Pueden estar en un **disco de
+  red** montado (p. ej. el mini-pc por SMB en `/Volumes/minipc-data`): funciona
+  igual, solo que tarda mas. Valen videos y audios sueltos (`.flac`, `.ac3`,
+  `.dts`, `.mka`…).
+- **Video** (si hay dos o mas): sincronizacion por contenido aunque las
+  ediciones tengan metraje distinto, metricas de detalle, grano y bloques, y un
+  comparador de fotogramas y recortes.
+- **Audio por idioma**: en 6 fragmentos de 30 s en los mismos instantes de la
+  pelicula mide loudness (BS.1770), true peak, recortes, hasta donde llegan los
+  agudos y si hay un corte de codec con perdida (un «sin perdida» que viene de un
+  AC-3 se delata), canales mudos o 5.1 sintetico. Agrupa las pistas en
+  **misma mezcla** (quedate la mejor) o **versiones distintas** (otro doblaje o
+  mezcla: decide tu oido), con clips para escucharlas A/B sin perder la escena.
+- **Que quedarse**: mejor video, mejor pista de cada idioma, el desfase para
+  unirla con `mkvmerge --sync` si esta en otro archivo, y que archivos sobran.
+
+### Montar la version definitiva
+
+Desde la lista de comparativas, **montar…** abre un panel con todas las pistas
+de video, audio y subtitulos de los archivos comparados, ya marcadas segun la
+recomendacion (mejor video, mejor audio de cada idioma, subtitulos de esos
+idiomas). Se pueden marcar, ordenar, renombrar, elegir cual va por defecto y
+retocar el desfase. `mkvmerge` las junta en un MKV nuevo sin recodificar; los
+originales no se tocan.
+
+- El desfase de cada pista hacia el video elegido sale de la comparativa:
+  contra la misma pista si el archivo del video la tiene (al milisegundo), o a
+  traves de otra pista del mismo archivo que si la tenga, o por la imagen (±1
+  fotograma). Los subtitulos van con la imagen. Un audio suelto sin video se
+  situa por la musica y los efectos que comparte con otra pista, aunque sea de
+  otro idioma.
+- Un **desfase constante** va con `--sync`, sin recodificar.
+- **Por tramos**, si el desfase cambia a lo largo de la pelicula (deriva lenta,
+  trozos que faltan en cambios de rollo) y el archivo del video trae el mismo
+  doblaje como referencia: se mide cada ~30 s contra ella, se ajustan tramos
+  rectos separados por saltos, y la pista se recoloca tramo a tramo
+  (remuestreo por el factor de cada tramo, silencio donde falta material,
+  recorte donde sobra). Entra en FLAC: el audio decodificado tal cual. Luego se
+  vuelve a medir en toda la pelicula. El panel lo marca solo cuando hace falta.
+  Sin esa referencia, o a otra velocidad (PAL), se avisa y no se propone.
+- El **mapa de tramos** queda en `<informe>/tramos-<pista>.json` y vale para
+  cualquier audio derivado de la misma pista, p. ej. sus voces separadas con
+  MVSep: `remaster compare retime <informe> v1.a0 voces.flac voces.tramos.flac`.
+- Al acabar se **comprueba** el resultado: cada pista que vino de otro archivo
+  tiene que ser su original desplazado lo previsto (o, por tramos, caer encima
+  de su referencia) y, si el archivo del video
+  trae ese idioma, caer encima de el (si no, dice cuanto y que desfase probar).
+  Contra otro idioma no se juzga: cada doblaje tiene su propia mezcla y salen
+  decenas de ms aunque todo este bien. `remaster compare mux <informe>
+  --check-only` repite la comprobacion.
+- Las carpetas de Blu-ray hay que pasarlas antes a MKV.
+
+```bash
+remaster compare mux-options ~/Movies/_comparativas/pelicula   # la propuesta, en JSON
+remaster compare mux ~/Movies/_comparativas/pelicula            # monta segun mux.json
+```
+
+Los informes van a `~/Movies/_comparativas/<nombre>/` (o a
+`COMPARE_OUTPUT_DIR` en el `.env`), siempre en disco local. Si se corta (p. ej.
+se desmonta el disco de red), repetir la comparativa sigue donde iba.
+
+```bash
+remaster compare probe "/Volumes/minipc-data/downloads/complete/Pelicula"
+remaster compare analyze peli.1080p.mkv peli.2160p.mkv castellano.flac --name "Pelicula (1999)"
+```
+
+Para que la comparativa lea los archivos en local, se puede ejecutar la UI en
+la maquina donde estan (`remaster ui --host 0.0.0.0`) y abrirla desde el Mac:
+las rutas del explorador son las de esa maquina.
+
 ## Desarrollo
 
 ```bash

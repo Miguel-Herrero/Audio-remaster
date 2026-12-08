@@ -19,13 +19,15 @@ local-separation = [
     # backend "local" falla en tiempo de ejecucion, no al instalar.
     "audioread>=3.0",
 ]
-# Analisis de audio: sync automatico y loudness por escena.
+# Analisis de audio: sync automatico, loudness por escena y comparar versiones.
 audio = [
     "numpy>=1.26",
     "scipy>=1.13",
     "soundfile>=0.12",
     "pyloudnorm>=0.1.1",
     "matplotlib>=3.8",
+    # Comparar versiones (remaster/compare/): capturas, recortes y hoja de revision.
+    "pillow>=10.0",
 ]
 ui = [
     "fastapi>=0.110",

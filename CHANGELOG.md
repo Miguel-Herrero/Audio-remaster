@@ -5,6 +5,38 @@ versionado con [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Added
+- **Pestaña «Comparar»: qué vídeo y qué audio de cada idioma quedarse** entre
+  varias descargas de la misma película. Integra `video-compare` (ficha
+  técnica, sincronización por contenido, métricas de imagen y comparador) en
+  `remaster/compare/` y le añade el audio: por idioma (castellano y latino
+  separados por el título de la pista), mide loudness BS.1770, LRA, true peak,
+  recortes, ancho de banda y corte de códec con pérdida, canales mudos y 5.1
+  sintético; agrupa las pistas en «misma mezcla» o «versiones distintas»; da el
+  desfase para unir el mejor audio a otro vídeo con `mkvmerge --sync`, y genera
+  clips para escuchar A/B sin perder la escena. El informe recomienda vídeo,
+  audio por idioma y qué archivos sobran. Los archivos pueden estar en un disco
+  de red (el explorador lo marca) y los informes van siempre a disco local.
+  En terminal: `remaster compare probe|analyze|render`. Endpoints
+  `/api/compare/{places,browse,probe,run,reports}` y `/compare/<informe>/…`.
+- **Montar la versión definitiva desde una comparativa.** Un panel en
+  «Comparar» propone las pistas recomendadas (vídeo, audio por idioma,
+  subtítulos) de todos los archivos y deja elegir, ordenar, renombrar y marcar
+  por defecto; `mkvmerge` las junta en un MKV nuevo con el desfase medido
+  (`--sync`) y después se comprueba que cada pista traída de otro archivo quedó
+  en su sitio contra el audio del original. La comparativa guarda ahora el
+  desfase de cada pista hacia cada vídeo posible, medido por el audio cuando se
+  puede (al milisegundo) y por la imagen si no. En terminal:
+  `remaster compare mux-options|mux`.
+- **Corrección por tramos al montar.** Cuando el desfase de una pista cambia a
+  lo largo de la película (deriva de ±0,02 %, trozos que faltan en cambios de
+  rollo) y el archivo del vídeo trae el mismo doblaje, se mide contra él cada
+  ~30 s, se ajustan tramos rectos separados por saltos y la pista se recoloca
+  tramo a tramo en FLAC (remuestreo por tramo, silencio o recorte en los
+  saltos), con una segunda medida de toda la película como comprobación. El
+  mapa se guarda y `remaster compare retime` lo aplica a otros audios de la
+  misma fuente (stems separados).
+
 ### Fixed
 - **Lanzar solo el paso 11 fallaba con «Falta …mkv».** Sin `--name` (la UI
   no siempre lo manda), `remux4k` buscaba el 1080p con el nombre del Blu-ray.

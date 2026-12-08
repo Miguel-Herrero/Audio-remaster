@@ -82,7 +82,7 @@ class Job:
     events_path: Optional[Path] = None
     started_at: float = field(default_factory=time.time)
     finished_at: Optional[float] = None
-    kind: str = "pipeline"  # pipeline | msst | fetch
+    kind: str = "pipeline"  # pipeline | msst | fetch | compare | mux
     cancelled: bool = False
     # La ultima linea vino de un "\r" (una barra de progreso reescribiendose)
     # y la siguiente debe sustituirla en vez de acumularse.
@@ -880,6 +880,265 @@ def api_msst_run(payload: dict) -> JSONResponse:
     if payload.get("cpu"):
         command.append("--cpu")
     return _start_job(Path(audio).name, command, with_events=True, kind="msst")
+
+
+# --------------------------------------------------------------------------
+# Comparar versiones (remaster/compare/)
+# --------------------------------------------------------------------------
+#
+# El navegador no puede dar la ruta real de un fichero elegido con <input
+# type=file>, y la comparativa la necesita (ffmpeg lee del disco, no de una
+# subida). Por eso la UI explora carpetas a traves del servidor. Lo mismo
+# vale si algun dia el servidor corre en el mini-pc y la UI en el Mac: las
+# rutas son siempre las de la maquina que ejecuta la comparativa.
+
+_NETWORK_FS = {"smbfs", "nfs", "afpfs", "webdav", "cifs", "nfs4", "fuse.sshfs", "osxfuse", "macfuse"}
+
+
+def _network_mounts() -> list[tuple[str, str]]:
+    """(punto de montaje, tipo) de los discos de red montados."""
+    try:
+        out = subprocess.run(["mount"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    mounts = []
+    for line in out.splitlines():
+        # macOS: "//user@host/share on /Volumes/share (smbfs, nodev, ...)"
+        # Linux: "host:/x on /mnt/x type nfs4 (rw,...)"
+        if " on " not in line:
+            continue
+        rest = line.split(" on ", 1)[1]
+        if " type " in rest:
+            point, _, tail = rest.partition(" type ")
+            fstype = tail.split()[0]
+        else:
+            point, _, tail = rest.rpartition(" (")
+            fstype = tail.split(",")[0].strip(") ")
+        if fstype in _NETWORK_FS:
+            mounts.append((point, fstype))
+    return mounts
+
+
+def _is_remote(path: str, mounts: list[tuple[str, str]]) -> bool:
+    return any(path == mp or path.startswith(mp.rstrip("/") + "/") for mp, _ in mounts)
+
+
+def _compare_out_dir() -> Path:
+    from ..cli import compare_default_out
+    return compare_default_out()
+
+
+@app.get("/api/compare/places")
+def api_compare_places() -> JSONResponse:
+    """Atajos del explorador: casa, Peliculas, discos montados (los de red marcados)."""
+    mounts = _network_mounts()
+    places = [{"name": "Inicio", "path": str(Path.home()), "remote": False}]
+    movies = Path.home() / "Movies"
+    if movies.is_dir():
+        places.append({"name": "Películas", "path": str(movies), "remote": False})
+    volumes = Path("/Volumes")
+    if volumes.is_dir():
+        for v in sorted(volumes.iterdir()):
+            # "Macintosh HD" es un enlace a /; Recovery y compañía son del sistema
+            if v.name.startswith(".") or v.is_symlink() or v.name in ("Recovery", "Preboot", "VM", "Update"):
+                continue
+            places.append({"name": v.name, "path": str(v), "remote": _is_remote(str(v), mounts)})
+    for mp, _ in mounts:  # Linux: /mnt, /media…
+        if not any(p["path"] == mp for p in places):
+            places.append({"name": Path(mp).name or mp, "path": mp, "remote": True})
+    recent = _load_prefs().get("compare_recent") or []
+    return JSONResponse({"places": places, "recent": recent[:8], "out_dir": str(_compare_out_dir())})
+
+
+@app.get("/api/compare/browse")
+def api_compare_browse(path: str = "") -> JSONResponse:
+    from ..compare.probe import AUDIO_EXT, VIDEO_EXT, is_bluray
+
+    raw = _clean_path(path) or str(Path.home())
+    p = Path(raw).expanduser()
+    if p.is_file():
+        p = p.parent
+    if not p.is_dir():
+        hint = " (¿está montado el disco de red?)" if str(p).startswith("/Volumes/") else ""
+        raise HTTPException(400, f"no existe la carpeta: {p}{hint}")
+    entries = []
+    try:
+        children = sorted(p.iterdir(), key=lambda c: c.name.lower())
+    except PermissionError as exc:
+        raise HTTPException(403, f"sin permiso para leer {p}") from exc
+    for c in children:
+        if c.name.startswith("."):
+            continue
+        try:
+            if c.is_dir():
+                kind = "bluray" if is_bluray(c) else "dir"
+                entries.append({"name": c.name, "path": str(c), "kind": kind, "size": None})
+                continue
+            ext = c.suffix.lower()
+            if ext in VIDEO_EXT:
+                kind = "video"
+            elif ext in AUDIO_EXT:
+                kind = "audio"
+            else:
+                continue
+            entries.append({"name": c.name, "path": str(c), "kind": kind, "size": c.stat().st_size})
+        except OSError:
+            continue
+    entries.sort(key=lambda e: (e["kind"] not in ("dir",), e["name"].lower()))
+    return JSONResponse({
+        "path": str(p), "parent": str(p.parent) if p.parent != p else None,
+        "remote": _is_remote(str(p), _network_mounts()), "entries": entries,
+    })
+
+
+@app.post("/api/compare/probe")
+def api_compare_probe(payload: dict) -> JSONResponse:
+    """Ficha rapida (ffprobe) de los archivos elegidos, con el idioma ya agrupado.
+
+    Solo lee cabeceras: unos segundos aunque esten en el disco de red.
+    """
+    from ..compare import ff as cff
+    from ..compare.analyze import guess_name
+    from ..compare.langs import is_commentary, name as lang_name, normalize
+    from ..compare.probe import collect, probe_all
+
+    paths = [_clean_path(str(x)) for x in (payload.get("paths") or []) if str(x).strip()]
+    if not paths:
+        raise HTTPException(400, "elige al menos un archivo")
+    try:
+        cff.check_tools()
+        files = collect(paths)
+        sources = probe_all(files)
+    except SystemExit as exc:  # collect/check_tools avisan con SystemExit, pensado para la CLI
+        raise HTTPException(400, str(exc)) from exc
+    mounts = _network_mounts()
+    out = []
+    for s in sources:
+        d = s.to_dict()
+        d["has_video"] = s.has_video
+        d["remote"] = _is_remote(s.path, mounts)
+        for a in d["audio"]:
+            a["group"] = normalize(a.get("lang"), a.get("title"))
+            a["group_name"] = lang_name(a["group"])
+            a["commentary"] = is_commentary(a.get("title"), a.get("comment", False))
+        out.append(d)
+    return JSONResponse({"sources": out, "name": guess_name(files) if files else ""})
+
+
+@app.post("/api/compare/run")
+def api_compare_run(payload: dict) -> JSONResponse:
+    from ..compare.analyze import slug
+
+    paths = [_clean_path(str(x)) for x in (payload.get("paths") or []) if str(x).strip()]
+    if not paths:
+        raise HTTPException(400, "elige al menos dos archivos")
+    missing = [p for p in paths if not Path(p).exists()]
+    if missing:
+        raise HTTPException(400, "no existe: " + ", ".join(missing))
+    name = (payload.get("name") or "").strip()
+    command = ["compare", "analyze", *paths, "--out", str(_compare_out_dir())]
+    if name:
+        command += ["--name", name]
+    if payload.get("fresh"):
+        command.append("--fresh")
+    if payload.get("points"):
+        command += ["--points", str(int(payload["points"]))]
+
+    prefs = _load_prefs()
+    folders = [str(Path(p).parent) for p in paths]
+    recent = [f for f in dict.fromkeys(folders + (prefs.get("compare_recent") or []))][:8]
+    prefs["compare_recent"] = recent
+    _save_prefs(prefs)
+
+    response = _start_job(name or Path(paths[0]).name, command, kind="compare")
+    job_id = json.loads(response.body)["job_id"]
+    return JSONResponse({"job_id": job_id, "slug": slug(name) if name else None})
+
+
+@app.get("/api/compare/reports")
+def api_compare_reports() -> JSONResponse:
+    out = _compare_out_dir()
+    reports = []
+    if out.is_dir():
+        for d in out.iterdir():
+            data_path = d / "data.json"
+            if not data_path.is_file():
+                continue
+            try:
+                data = json.loads(data_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            plan = data.get("plan") or {}
+            reports.append({
+                "slug": d.name, "name": data.get("name", d.name), "created": data.get("created", ""),
+                "files": len(data.get("sources") or []),
+                "languages": [l.get("name") for l in plan.get("languages") or []],
+                "freed_bytes": plan.get("freed_bytes") or 0,
+                "url": f"/compare/{d.name}/index.html",
+            })
+    reports.sort(key=lambda r: r["created"], reverse=True)
+    return JSONResponse({"out_dir": str(out), "reports": reports})
+
+
+def _report_dir(slug: str) -> Path:
+    out = _compare_out_dir().resolve()
+    d = (out / slug).resolve()
+    if d.parent != out or not (d / "data.json").is_file():
+        raise HTTPException(404, "comparativa no encontrada")
+    return d
+
+
+@app.get("/api/compare/mux/{slug}")
+def api_compare_mux_options(slug: str) -> JSONResponse:
+    """Pistas de la comparativa para montar la version definitiva, con la propuesta marcada."""
+    from ..compare.mux import RESULT_FILE, options
+
+    d = _report_dir(slug)
+    try:
+        opts = options(json.loads((d / "data.json").read_text(encoding="utf-8")))
+    except SystemExit as exc:
+        raise HTTPException(409, str(exc)) from exc
+    result = d / RESULT_FILE
+    opts["last"] = json.loads(result.read_text(encoding="utf-8")) if result.is_file() else None
+    return JSONResponse(opts)
+
+
+@app.post("/api/compare/mux/{slug}")
+def api_compare_mux_run(slug: str, payload: dict) -> JSONResponse:
+    from ..compare.mux import PLAN_FILE, validate
+
+    d = _report_dir(slug)
+    data = json.loads((d / "data.json").read_text(encoding="utf-8"))
+    plan = {
+        "video": payload.get("video"),
+        "out": _clean_path(str(payload.get("out") or "")),
+        "title": (payload.get("title") or "").strip(),
+        "tracks": [
+            {**{k: t.get(k) for k in ("id", "src", "type", "index", "lang", "name", "default", "forced",
+                                       "sync_ms")}, "retime": bool(t.get("retime"))}
+            for t in payload.get("tracks") or []
+        ],
+    }
+    errs = validate(plan, data)
+    if errs:
+        raise HTTPException(400, " ".join(errs))
+    if Path(plan["out"]).expanduser().exists() and not payload.get("overwrite"):
+        raise HTTPException(409, f"Ya existe {plan['out']}")
+    (d / PLAN_FILE).write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
+    command = ["compare", "mux", str(d)]
+    if payload.get("overwrite"):
+        command.append("--overwrite")
+    return _start_job(Path(plan["out"]).name, command, kind="mux")
+
+
+@app.get("/compare/{slug}/{rest:path}")
+def compare_report_file(slug: str, rest: str):
+    """El informe tal cual (index.html, img/, audio/), sin salir de la carpeta de informes."""
+    out = _compare_out_dir().resolve()
+    target = (out / slug / (rest or "index.html")).resolve()
+    if out not in target.parents or not target.is_file() or "/.work/" in str(target):
+        raise HTTPException(404, "no encontrado")
+    return FileResponse(target)
 
 
 @app.get("/", response_class=HTMLResponse)
