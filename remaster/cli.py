@@ -1425,5 +1425,28 @@ def compare_mux(
     print(_json.dumps({"out": result["out"], "checks": result["checks"]}, ensure_ascii=False))
 
 
+@compare_app.command("retime")
+def compare_retime(
+    report_dir: Path = typer.Argument(..., help="Carpeta del informe"),
+    track: str = typer.Argument(..., help="Pista corregida por tramos al montar (p. ej. v1.a0)"),
+    input_file: Path = typer.Argument(..., help="Audio de la misma fuente (p. ej. sus voces separadas)"),
+    output: Path = typer.Argument(..., help="FLAC de salida, ya en el tiempo del video"),
+    index: int = typer.Option(0, "--index", help="Pista de audio dentro de INPUT_FILE"),
+) -> None:
+    """Aplica a otro audio el mismo mapa de tramos que se uso al montar (stems de MVSep, etc.)."""
+    import json as _json
+
+    from .compare import retime
+    from .compare.mux import map_file
+
+    f = map_file(report_dir.expanduser(), track)
+    if not f.exists():
+        raise SystemExit(f"No hay mapa de tramos para {track} en {report_dir} (se crea al montar por tramos).")
+    if output.suffix.lower() != ".flac":
+        raise SystemExit("La salida tiene que ser .flac.")
+    r = retime.apply_map(_json.loads(f.read_text()), str(input_file.expanduser()), output.expanduser(), index)
+    print(_json.dumps(r, ensure_ascii=False))
+
+
 if __name__ == "__main__":
     app()

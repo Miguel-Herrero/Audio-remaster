@@ -201,11 +201,21 @@ originales no se tocan.
   fotograma). Los subtitulos van con la imagen. Un audio suelto sin video se
   situa por la musica y los efectos que comparte con otra pista, aunque sea de
   otro idioma.
-- Solo se corrige un **desfase constante**. Si cambia a lo largo de la pelicula
-  (otro montaje) o la velocidad es otra (PAL), el panel lo avisa y no lo
-  propone.
+- Un **desfase constante** va con `--sync`, sin recodificar.
+- **Por tramos**, si el desfase cambia a lo largo de la pelicula (deriva lenta,
+  trozos que faltan en cambios de rollo) y el archivo del video trae el mismo
+  doblaje como referencia: se mide cada ~30 s contra ella, se ajustan tramos
+  rectos separados por saltos, y la pista se recoloca tramo a tramo
+  (remuestreo por el factor de cada tramo, silencio donde falta material,
+  recorte donde sobra). Entra en FLAC: el audio decodificado tal cual. Luego se
+  vuelve a medir en toda la pelicula. El panel lo marca solo cuando hace falta.
+  Sin esa referencia, o a otra velocidad (PAL), se avisa y no se propone.
+- El **mapa de tramos** queda en `<informe>/tramos-<pista>.json` y vale para
+  cualquier audio derivado de la misma pista, p. ej. sus voces separadas con
+  MVSep: `remaster compare retime <informe> v1.a0 voces.flac voces.tramos.flac`.
 - Al acabar se **comprueba** el resultado: cada pista que vino de otro archivo
-  tiene que ser su original desplazado lo previsto y, si el archivo del video
+  tiene que ser su original desplazado lo previsto (o, por tramos, caer encima
+  de su referencia) y, si el archivo del video
   trae ese idioma, caer encima de el (si no, dice cuanto y que desfase probar).
   Contra otro idioma no se juzga: cada doblaje tiene su propia mezcla y salen
   decenas de ms aunque todo este bien. `remaster compare mux <informe>

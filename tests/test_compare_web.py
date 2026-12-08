@@ -205,13 +205,35 @@ def test_mux_writes_the_plan_and_starts_the_job(tmp_path, monkeypatch):
     assert args[1] == ["compare", "mux", str(d)] and kwargs["kind"] == "mux"
 
 
+def test_mux_retime_needs_the_same_dub_in_the_video_file(tmp_path, monkeypatch):
+    """«Por tramos» pasa al plan, pero solo si el desfase se midió contra una
+    pista del archivo del vídeo (la referencia contra la que corregir)."""
+    started = []
+    monkeypatch.setattr(web, "_start_job", lambda *a, **k: started.append(a) or web.JSONResponse({"job_id": "x"}))
+    shifts = {"v1": {"ms": 9282, "constant": False, "via": "imagen"}}
+    audio = {"videos": ["v1"], "groups": [], "mappings": {},
+             "tracks": [{"id": "v2.a0", "key": "v2", "index": 0, "shifts": shifts}]}
+    d = _report(tmp_path, audio=audio)
+    track = {"id": "v2.a0", "src": "v2", "type": "audio", "index": 0, "lang": "spa", "name": "Castellano",
+             "default": True, "sync_ms": 9282, "retime": True}
+    with pytest.raises(HTTPException) as e:
+        web.api_compare_mux_run("peli", {"video": "v1", "out": str(tmp_path / "Peli.mkv"), "tracks": [track]})
+    assert "mismo doblaje" in e.value.detail and not started
+
+    shifts["v1"]["via"] = "v1.a0"
+    (d / "data.json").write_text(json.dumps({**json.loads((d / "data.json").read_text()), "audio": audio}))
+    web.api_compare_mux_run("peli", {"video": "v1", "out": str(tmp_path / "Peli.mkv"), "tracks": [track]})
+    assert json.loads((d / "mux.json").read_text())["tracks"][0]["retime"] is True
+    assert started
+
+
 def test_the_jobs_find_their_commands_when_run_as_a_module():
     """Los jobs lanzan `python -m remaster.cli`: un comando definido después
     del `if __name__ == "__main__"` no existe ahí aunque los tests lo vean."""
     import subprocess
     import sys
 
-    for cmd in ("analyze", "mux", "mux-options"):
+    for cmd in ("analyze", "mux", "mux-options", "retime"):
         r = subprocess.run([sys.executable, "-m", "remaster.cli", "compare", cmd, "--help"],
                            capture_output=True, text=True)
         assert r.returncode == 0, (cmd, r.stdout + r.stderr)

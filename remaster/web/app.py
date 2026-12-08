@@ -1114,7 +1114,8 @@ def api_compare_mux_run(slug: str, payload: dict) -> JSONResponse:
         "out": _clean_path(str(payload.get("out") or "")),
         "title": (payload.get("title") or "").strip(),
         "tracks": [
-            {k: t.get(k) for k in ("id", "src", "type", "index", "lang", "name", "default", "forced", "sync_ms")}
+            {**{k: t.get(k) for k in ("id", "src", "type", "index", "lang", "name", "default", "forced",
+                                       "sync_ms")}, "retime": bool(t.get("retime"))}
             for t in payload.get("tracks") or []
         ],
     }

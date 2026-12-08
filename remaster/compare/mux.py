@@ -5,9 +5,11 @@ cualquiera de los archivos comparados; mkvmerge las junta en un MKV nuevo con
 el desfase que midió la comparativa (`--sync`), sin recodificar nada. Los
 originales no se tocan.
 
-Solo se corrige un desfase constante. Una pista cuya distancia al vídeo cambia
-a lo largo de la película (otro montaje) o que va a otra velocidad (PAL) no se
-arregla con esto: se avisa y no se propone.
+Un desfase constante se corrige con `--sync`. Si la distancia al vídeo cambia
+a lo largo de la película (deriva, trozos que faltan) y el archivo del vídeo
+trae el mismo doblaje como referencia, se corrige por tramos (retime.py): la
+pista se decodifica, se recoloca tramo a tramo y entra en FLAC. Sin esa
+referencia, o a otra velocidad (PAL), se avisa y no se propone.
 
 Después se comprueba el resultado (ver `verify`): que cada pista traída de otro
 archivo es su original desplazado lo previsto y, si el vídeo trae ese idioma,
@@ -64,6 +66,15 @@ def audio_name(t: dict) -> str:
     return f"{t['lang_name']} · {(t.get('desc') or '').split(' · ')[0]}".strip(" ·")
 
 
+def retime_name(t: dict) -> str:
+    """El nombre si se corrige por tramos: entra en FLAC («Castellano · FLAC 2.0»)."""
+    if t.get("commentary"):
+        return audio_name(t)
+    head = (t.get("desc") or "").split(" · ")[0].split()
+    layout = head[-1] if len(head) > 1 and re.match(r"\d", head[-1]) else ""
+    return f"{t['lang_name']} · FLAC {layout}".strip()
+
+
 def is_forced(sub: dict) -> bool:
     """Marcados como forzados o que lo dicen en el título («Castellano Forzados», «FORCED iTA»)."""
     return bool(sub.get("forced")) or bool(re.search(r"forz|forced", sub.get("title") or "", re.I))
@@ -75,13 +86,34 @@ def sub_name(code: str, sub: dict) -> str:
     return langs.name(code) + extra
 
 
-def _sync_entry(r: dict | None) -> dict:
+def retime_ref(r: dict | None, video: str) -> str | None:
+    """La pista del archivo del vídeo con el mismo doblaje, si el desfase se midió con ella.
+
+    Es la condición para corregir por tramos: hace falta el mismo audio, ya en
+    su sitio, contra el que medir a lo largo de toda la película.
+    """
+    if not r or r.get("ms") is None:
+        return None
+    via = r.get("via") or ""
+    return via if re.fullmatch(rf"{re.escape(video)}\.a\d+", via) else None
+
+
+def _sync_entry(r: dict | None, video: str = "") -> dict:
     """Desfase medido → lo que necesita el panel: ms, si se puede usar y por qué no."""
     if not r:
         return {"ms": None, "ok": False, "constant": False, "note": "sin medida"}
     ok = r.get("ms") is not None
-    return {"ms": r.get("ms"), "ok": ok, "constant": bool(r.get("constant")), "note": r.get("note") or "",
-            "via": r.get("via") or ""}
+    e = {"ms": r.get("ms"), "ok": ok, "constant": bool(r.get("constant")), "note": r.get("note") or "",
+         "via": r.get("via") or "", "agree": r.get("agree"), "measured": r.get("measured")}
+    ref = retime_ref(r, video) if video else None
+    if ref:
+        e["retime_ref"] = ref
+    return e
+
+
+def _shift(data: dict, track_id: str, video: str) -> dict | None:
+    t = next((t for t in (data.get("audio") or {}).get("tracks") or [] if t["id"] == track_id), None)
+    return ((t or {}).get("shifts") or {}).get(video)
 
 
 def options(data: dict) -> dict:
@@ -118,8 +150,9 @@ def options(data: dict) -> dict:
             "lang": t["lang"], "lang_name": t["lang_name"], "desc": t.get("desc", ""),
             "title": t.get("title") or "", "commentary": t.get("commentary", False),
             "name": audio_name(t),
+            "retime_name": retime_name(t),
             "recommended": t["id"] in best,
-            "sync": {v: _sync_entry((t.get("shifts") or {}).get(v)) for v in videos},
+            "sync": {v: _sync_entry((t.get("shifts") or {}).get(v), v) for v in videos},
         })
     audio.sort(key=lambda a: (not a["recommended"], order.get(a["lang"], 99), a["commentary"], a["id"]))
 
@@ -199,6 +232,12 @@ def validate(plan: dict, data: dict) -> list[str]:
             errs.append(f"Tipo de pista desconocido: {t.get('type')}.")
         elif t["src"] != video and t.get("sync_ms") is None:
             errs.append(f"{t.get('id')}: sin desfase medido hacia {video}; no se puede unir con seguridad.")
+        elif t.get("retime"):
+            if t["type"] != "audio" or t["src"] == video:
+                errs.append(f"{t.get('id')}: solo se corrige por tramos un audio traído de otro archivo.")
+            elif not retime_ref(_shift(data, t["id"], video), video):
+                errs.append(f"{t.get('id')}: para corregir por tramos, el archivo del vídeo tiene que traer "
+                            "el mismo doblaje como referencia.")
     if not any(t.get("type") == "audio" for t in plan.get("tracks") or []):
         errs.append("Elige al menos una pista de audio.")
     return errs
@@ -297,24 +336,75 @@ def mux(report_dir: Path, *, overwrite: bool = False, check: bool = True, check_
     if out.exists() and not overwrite:
         raise SystemExit(f"Ya existe {out}. Bórralo o elige otro nombre.")
     tmp = out.with_name(out.stem + ".montando.mkv")
-    cmd = command(plan, data, str(tmp))
-    ff.log(f"Montando {out.name} con {len(plan['tracks'])} pista(s) además del vídeo")
-    for t in plan["tracks"]:
-        ms = t.get("sync_ms") or 0
-        ff.log(f"  {t['type']} {t['id']} «{t.get('name', '')}»" + (f", desfase {ms:+d} ms" if ms else ""))
     t0 = time.time()
-    rc = _run_mkvmerge(cmd)
+    work = report_dir / ".work"
+    retimed, mdata, mplan = _retime_tracks(report_dir, work, plan, data)
+    try:
+        cmd = command(mplan, mdata, str(tmp))
+        ff.log(f"Montando {out.name} con {len(plan['tracks'])} pista(s) además del vídeo")
+        for t in plan["tracks"]:
+            ms = t.get("sync_ms") or 0
+            how = ", por tramos" if t.get("retime") else (f", desfase {ms:+d} ms" if ms else "")
+            ff.log(f"  {t['type']} {t['id']} «{t.get('name', '')}»" + how)
+        rc = _run_mkvmerge(cmd)
+    finally:
+        for m in retimed.values():
+            Path(m["render"]["out"]).unlink(missing_ok=True)
     if rc >= 2 or not tmp.exists():
         tmp.unlink(missing_ok=True)
         raise SystemExit(f"mkvmerge falló (código {rc}).")
     os.replace(tmp, out)
     ff.log(f"Listo: {out} ({out.stat().st_size / 1e9:.1f} GB, {time.time() - t0:.0f} s)")
     result = {"out": str(out), "size": out.stat().st_size, "seconds": round(time.time() - t0),
-              "video": plan["video"], "tracks": plan["tracks"], "warnings": rc == 1, "checks": {}}
+              "video": plan["video"], "tracks": plan["tracks"], "warnings": rc == 1, "checks": {},
+              "retime": {k: _retime_summary(m) for k, m in retimed.items()}}
     if check:
         result["checks"] = verify(out, plan, data)
     (report_dir / RESULT_FILE).write_text(json.dumps(result, ensure_ascii=False, indent=1))
     return result
+
+
+def map_file(report_dir: Path, track_id: str) -> Path:
+    """El mapa de tiempos de una pista corregida por tramos (sirve para sus stems)."""
+    return report_dir / f"tramos-{track_id}.json"
+
+
+def _retime_tracks(report_dir: Path, work: Path, plan: dict, data: dict) -> tuple[dict, dict, dict]:
+    """Corrige por tramos las pistas que lo piden y devuelve plan y datos para mkvmerge.
+
+    Cada pista corregida pasa a ser un FLAC propio (fuente nueva, índice 0,
+    sin `--sync`: el desfase ya va dentro).
+    """
+    from . import retime
+
+    video = plan["video"]
+    sources = {s["key"]: s for s in data["sources"]}
+    retimed: dict[str, dict] = {}
+    new_sources = list(data["sources"])
+    tracks = []
+    for t in plan["tracks"]:
+        if not t.get("retime"):
+            tracks.append(t)
+            continue
+        ref_id = retime_ref(_shift(data, t["id"], video), video)
+        ref_index = int(ref_id.rsplit(".a", 1)[1])  # type: ignore[union-attr]
+        ff.log(f"Corrigiendo {t['id']} por tramos contra {ref_id}")
+        flac = work / f"tramos-{t['id']}-{video}.flac"
+        m = retime.correct(sources[t["src"]]["path"], int(t["index"]), sources[video]["path"], ref_index,
+                           (t.get("sync_ms") or 0) / 1000, flac)
+        m.update({"track": t["id"], "video": video, "ref_track": ref_id, "lines": retime.describe(m["segments"])})
+        map_file(report_dir, t["id"]).write_text(json.dumps(m, ensure_ascii=False, indent=1))
+        retimed[t["id"]] = m
+        key = f"{t['id']}~tramos"
+        new_sources.append({"key": key, "name": flac.name, "path": str(flac)})
+        tracks.append({**t, "src": key, "index": 0, "sync_ms": 0})
+    return retimed, {**data, "sources": new_sources}, {**plan, "tracks": tracks}
+
+
+def _retime_summary(m: dict) -> dict:
+    return {"ref": m["ref_track"], "lines": m["lines"], "check": m["check"],
+            "misfit": m["residual"]["misfit"], "silence_s": m["render"]["silence_s"],
+            "cut_s": m["render"]["cut_s"], "map": f"tramos-{m['track']}.json"}
 
 
 # --------------------------------------------------------------- comprobación
@@ -377,6 +467,10 @@ def verify(out: Path, plan: dict, data: dict) -> dict:
     ff.log("Comprobando el resultado")
     partner = {}
     for _, t in moved:
+        ref_id = retime_ref(_shift(data, t["id"], video), video) if t.get("retime") else None
+        if ref_id:
+            partner[t["id"]] = int(ref_id.rsplit(".a", 1)[1])
+            continue
         same = [a for a in vsrc.get("audio") or []
                 if langs.normalize(a.get("lang"), a.get("title")) == t.get("lang")
                 and not langs.is_commentary(a.get("title"), a.get("comment", False))]
@@ -390,11 +484,15 @@ def verify(out: Path, plan: dict, data: dict) -> dict:
         for n, t in moved:
             ms = int(t.get("sync_ms") or 0)
             got = _excerpts(str(out), [(n, p) for p in points], work, "out")
-            orig = _excerpts(sources[t["src"]]["path"], [(int(t["index"]), p - ms / 1000) for p in points],
-                             work, "src")
-            applied, agree = _lag(orig, got)
-            c = {"applied_ms": applied, "applied_agree": agree,
-                 "applied_ok": applied is not None and abs(applied) <= 20}
+            if t.get("retime"):
+                # no hay «original desplazado» con el que comparar: se juzga solo contra la referencia
+                c = {"applied_ms": None, "applied_agree": "", "applied_ok": True, "retimed": True}
+            else:
+                orig = _excerpts(sources[t["src"]]["path"], [(int(t["index"]), p - ms / 1000) for p in points],
+                                 work, "src")
+                applied, agree = _lag(orig, got)
+                c = {"applied_ms": applied, "applied_agree": agree,
+                     "applied_ok": applied is not None and abs(applied) <= 20}
             if t["id"] in partner:
                 ref = _excerpts(vsrc["path"], [(partner[t["id"]], p) for p in points], work, "vid")
                 lag, agree = _lag(ref, got)
@@ -405,12 +503,14 @@ def verify(out: Path, plan: dict, data: dict) -> dict:
                              + (f" ({applied:+d} ms)" if applied is not None else "") + ": el montaje no hizo lo planeado")
             elif c.get("ms") is not None:
                 c["ok"] = abs(c["ms"]) <= CHECK_TOLERANCE_MS
-                c["note"] = (f"en su sitio respecto de {c['ref']} ({c['ms']:+d} ms)" if c["ok"] else
-                             f"parece {abs(c['ms'])} ms {'tarde' if c['ms'] > 0 else 'adelantada'} respecto de "
-                             f"{c['ref']}: prueba con desfase {ms - c['ms']:+d} ms")
+                how = "corregida por tramos: " if t.get("retime") else ""
+                c["note"] = how + (f"en su sitio respecto de {c['ref']} ({c['ms']:+d} ms)" if c["ok"] else
+                                   f"parece {abs(c['ms'])} ms {'tarde' if c['ms'] > 0 else 'adelantada'} respecto de "
+                                   f"{c['ref']}" + ("" if t.get("retime") else
+                                                    f": prueba con desfase {ms - c['ms']:+d} ms"))
             else:
                 c["ok"] = None
-                c["note"] = (f"desfase {ms:+d} ms aplicado tal cual; " +
+                c["note"] = ("corregida por tramos; " if t.get("retime") else f"desfase {ms:+d} ms aplicado tal cual; ") + (
                              ("no se parece lo bastante a la del mismo idioma del vídeo para confirmarlo"
                               if t["id"] in partner else
                               "el vídeo no trae este idioma con el que confirmarlo: escúchala"))

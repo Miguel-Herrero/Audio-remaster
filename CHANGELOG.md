@@ -28,6 +28,14 @@ versionado con [SemVer](https://semver.org/lang/es/).
   desfase de cada pista hacia cada vídeo posible, medido por el audio cuando se
   puede (al milisegundo) y por la imagen si no. En terminal:
   `remaster compare mux-options|mux`.
+- **Corrección por tramos al montar.** Cuando el desfase de una pista cambia a
+  lo largo de la película (deriva de ±0,02 %, trozos que faltan en cambios de
+  rollo) y el archivo del vídeo trae el mismo doblaje, se mide contra él cada
+  ~30 s, se ajustan tramos rectos separados por saltos y la pista se recoloca
+  tramo a tramo en FLAC (remuestreo por tramo, silencio o recorte en los
+  saltos), con una segunda medida de toda la película como comprobación. El
+  mapa se guarda y `remaster compare retime` lo aplica a otros audios de la
+  misma fuente (stems separados).
 
 ### Fixed
 - **Lanzar solo el paso 11 fallaba con «Falta …mkv».** Sin `--name` (la UI

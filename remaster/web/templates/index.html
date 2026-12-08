@@ -2039,7 +2039,7 @@ async function loadReports() {
 let muxSlug = null;
 let muxOpts = null;
 let muxVideo = null;
-let muxRows = {};            // id -> {on, name, def, forced, ms}
+let muxRows = {};            // id -> {on, name, def, forced, ms, retime}
 let muxOrder = { audio: [], subtitle: [] };
 let muxJob = null;
 let muxTimer = null;
@@ -2059,9 +2059,8 @@ async function openMux(slug) {
   muxRows = {};
   const all = [...muxOpts.audio, ...muxOpts.subtitles];
   for (const t of all) {
-    const s = t.sync[muxVideo];
-    muxRows[t.id] = { on: t.recommended && s.ok && (s.constant || t.src === muxVideo), name: t.name,
-                      def: false, forced: !!t.forced, ms: null };
+    muxRows[t.id] = { on: false, name: t.name, def: false, forced: !!t.forced, ms: null, retime: false };
+    muxDefaults(t);
   }
   muxOrder.audio = muxOpts.audio.map(t => t.id);
   muxOrder.subtitle = muxOpts.subtitles.map(t => t.id);
@@ -2083,6 +2082,17 @@ async function openMux(slug) {
   $('mux-panel').style.display = '';
   $('mux-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+
+// Propuesta para el vídeo elegido: desfase constante, o por tramos si el
+// archivo del vídeo trae el mismo doblaje como referencia.
+function muxDefaults(t) {
+  const r = muxRows[t.id], s = muxSync(t);
+  r.retime = muxCanRetime(t) && !s.constant;
+  r.on = t.recommended && s.ok && (s.constant || t.src === muxVideo || r.retime);
+  if (t.type === 'audio') r.name = r.retime ? t.retime_name : t.name;
+}
+
+function muxCanRetime(t) { return t.type === 'audio' && t.src !== muxVideo && !!muxSync(t).retime_ref; }
 
 function muxTrack(id) { return muxOpts.audio.find(t => t.id === id) || muxOpts.subtitles.find(t => t.id === id); }
 
@@ -2110,8 +2120,12 @@ function paintMux() {
       const t = muxTrack(id), r = muxRows[id], s = muxSync(t);
       const ms = r.ms != null ? r.ms : (s.ms != null ? s.ms : '');
       let note = '';
+      // casilla también si algún fragmento no cuadró, aunque la mayoría diera lo mismo
+      const rt = muxCanRetime(t) && (!s.constant || r.retime || (s.measured && s.agree < s.measured)) ? `<label class="flag" style="color:var(--fg)"><input type="checkbox" data-f="tramos" ${r.retime ? 'checked' : ''}> corregir por tramos</label> ` : '';
       if (t.src !== muxVideo && !s.ok) note = `<span class="note bad">${escapeHtml(s.note || 'sin desfase medido: no se puede unir')}</span>`;
-      else if (t.src !== muxVideo && !s.constant) note = `<span class="note">${escapeHtml(s.note)}</span>`;
+      else if (r.retime) note = `<span class="note">${rt}se mide a lo largo de toda la película contra ${escapeHtml(s.retime_ref)} (mismo doblaje), se recoloca tramo a tramo y entra en FLAC</span>`;
+      else if (t.src !== muxVideo && !s.constant) note = `<span class="note">${rt}${escapeHtml(s.note)}</span>`;
+      else if (rt) note = `<span class="note" style="color:var(--fg-faint)">${rt}${s.agree}/${s.measured} fragmentos dan el mismo desfase</span>`;
       else if (t.commentary) note = '<span class="note" style="color:var(--fg-faint)">comentario</span>';
       return `<div class="mux-row ${r.on ? '' : 'off'}" data-id="${escapeHtml(id)}">
         <input type="checkbox" data-f="on" ${r.on ? 'checked' : ''} ${(t.src !== muxVideo && !s.ok) ? 'disabled' : ''}>
@@ -2121,7 +2135,7 @@ function paintMux() {
         <input type="text" data-f="name" value="${escapeHtml(r.name)}" spellcheck="false" title="nombre de la pista">
         <label class="flag"><input type="checkbox" data-f="def" ${r.def ? 'checked' : ''}> por defecto</label>
         ${kind === 'subtitle' ? `<label class="flag"><input type="checkbox" data-f="forced" ${r.forced ? 'checked' : ''}> forzados</label>` : '<span></span>'}
-        <input type="number" data-f="ms" step="1" value="${ms}" ${t.src === muxVideo ? 'disabled' : ''} title="${escapeHtml(muxViaText(s))}">
+        <input type="number" data-f="ms" step="1" value="${ms}" ${t.src === muxVideo || r.retime ? 'disabled' : ''} title="${escapeHtml(r.retime ? 'por tramos: el desfase se mide al montar' : muxViaText(s))}">
         ${note}</div>`;
     }).join('') : '<div class="hint">ninguna</div>';
   }
@@ -2132,7 +2146,11 @@ $('mux-videos').addEventListener('change', (e) => {
   muxVideo = e.target.value;
   for (const [id, r] of Object.entries(muxRows)) {
     r.ms = null;  // el desfase depende del vídeo
-    const s = muxSync(muxTrack(id));
+    const t = muxTrack(id), s = muxSync(t);
+    const was = r.retime;
+    r.retime = muxCanRetime(t) && !s.constant;
+    if (t.type === 'audio' && was !== r.retime && r.name === (was ? t.retime_name : t.name))
+      r.name = r.retime ? t.retime_name : t.name;
     if (!s.ok) r.on = false;
   }
   paintMux();
@@ -2160,6 +2178,12 @@ for (const box of ['mux-audio', 'mux-subs']) {
       r.def = e.target.checked;
       if (r.def) r.on = true;
     } else if (f === 'forced') r.forced = e.target.checked;
+    else if (f === 'tramos') {
+      const t = muxTrack(id);
+      if (r.name === (r.retime ? t.retime_name : t.name)) r.name = e.target.checked ? t.retime_name : t.name;
+      r.retime = e.target.checked;
+      if (r.retime) r.on = true;
+    }
     else if (f === 'ms') r.ms = e.target.value === '' ? null : Math.round(Number(e.target.value));
     paintMux();
   });
@@ -2177,7 +2201,7 @@ function muxPlan() {
       if (!r.on) continue;
       const s = muxSync(t);
       tracks.push({ id, src: t.src, type: t.type, index: t.index, lang: t.lang, name: r.name,
-                    default: r.def, forced: r.forced,
+                    default: r.def, forced: r.forced, retime: r.retime && muxCanRetime(t),
                     sync_ms: t.src === muxVideo ? 0 : (r.ms != null ? r.ms : s.ms) });
     }
   }
@@ -2240,7 +2264,13 @@ function watchMuxJob(jobId) {
 function paintMuxChecks(last) {
   if (!last) { $('mux-checks').innerHTML = ''; return; }
   const checks = Object.entries(last.checks || {});
-  $('mux-checks').innerHTML = `<div>Último montaje: <code>${escapeHtml(last.out)}</code> (${fmtBytes(last.size)})</div>` +
+  const rt = Object.entries(last.retime || {}).map(([id, m]) => `<div class="${m.check && m.check.ok ? 'okc' : 'warnc'}">
+      ${m.check && m.check.ok ? '✓' : '⚠'} <span class="k">${escapeHtml(id)}</span> por tramos contra ${escapeHtml(m.ref)}:
+      ${m.check ? `${m.check.within}/${m.check.n} medidas a menos de 20 ms (p95 ${m.check.p95_ms} ms)` : ''}
+      ${(m.misfit || []).length ? ` · no encaja cerca de ${m.misfit.map(fmtSeconds).join(', ')}` : ''}
+      <div class="hint" style="white-space:pre-line">${escapeHtml((m.lines || []).join('\n'))}</div>
+      <div class="hint">mapa para aplicarlo a sus stems: <code>${escapeHtml(m.map)}</code> (remaster compare retime)</div></div>`).join('');
+  $('mux-checks').innerHTML = `<div>Último montaje: <code>${escapeHtml(last.out)}</code> (${fmtBytes(last.size)})</div>` + rt +
     (checks.length ? checks.map(([id, c]) => `<div class="${c.ok ? 'okc' : c.ok === false ? 'warnc' : ''}">
       ${c.ok ? '✓' : c.ok === false ? '⚠' : '·'} <span class="k">${escapeHtml(id)}</span> ${escapeHtml(c.note)}</div>`).join('')
       : '<div class="hint">todas las pistas venían del archivo del vídeo: nada que comprobar</div>');
