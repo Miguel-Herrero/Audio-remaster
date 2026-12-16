@@ -1,0 +1,36 @@
+name: tests (Depot CI)
+
+# Copia de .github/workflows/tests.yml para Depot CI (repos personales).
+on:
+  workflow_dispatch:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: depot-ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # Sin ffmpeg ni mkvtoolnix varios tests se saltan (compare_e2e, mux, retime).
+      - name: System tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg mkvtoolnix
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      # Sin local-separation: arrastra torch y no lo necesitan los tests.
+      - name: Install
+        run: uv sync --extra audio --extra ui --extra dev
+
+      - name: Tests
+        run: uv run pytest -q --durations=10
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "Runner: depot-ubuntu-24.04 (Depot CI)" >> "$GITHUB_STEP_SUMMARY"
+          echo "CPU: $(nproc) cores, $(awk '/MemTotal/ {printf "%.0f GB", $2/1024/1024}' /proc/meminfo)" >> "$GITHUB_STEP_SUMMARY"
