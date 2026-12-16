@@ -1467,6 +1467,7 @@ audio = [
     { name = "pyloudnorm" },
     { name = "scipy" },
     { name = "soundfile" },
+    { name = "soxr" },
 ]
 dev = [
     { name = "pytest" },
@@ -1496,6 +1497,7 @@ requires-dist = [
     { name = "rich", specifier = ">=13.7" },
     { name = "scipy", marker = "extra == 'audio'", specifier = ">=1.13" },
     { name = "soundfile", marker = "extra == 'audio'", specifier = ">=0.12" },
+    { name = "soxr", marker = "extra == 'audio'", specifier = ">=0.5" },
     { name = "typer", specifier = ">=0.12" },
     { name = "uvicorn", marker = "extra == 'ui'", specifier = ">=0.29" },
 ]
