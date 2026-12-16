@@ -28,6 +28,8 @@ audio = [
     "matplotlib>=3.8",
     # Comparar versiones (remaster/compare/): capturas, recortes y hoja de revision.
     "pillow>=10.0",
+    # Remuestreo de la correccion por tramos (remaster/compare/retime.py).
+    "soxr>=0.5",
 ]
 ui = [
     "fastapi>=0.110",
