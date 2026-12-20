@@ -1,119 +1,112 @@
 # Audio-remaster
 
-Pipeline determinista para reconstruir el audio de *Sherlock Holmes (1984)*: separa el dialogo en castellano de un DVD y lo remonta sobre la musica y efectos del Blu-ray, sincronizado al frame rate del Blu-ray, con render en REAPER y mux final a MKV.
+*English | [Español](README.es.md)*
 
-Dado un episodio (una carpeta con las fuentes de video dentro), `remaster` extrae los audios, corrige el frame rate, separa los stems (dialogo vs musica+efectos), sincroniza y ajusta el loudness automaticamente, genera el proyecto REAPER, renderiza y mezcla el MKV final — todo reanudable y reproducible.
+A deterministic pipeline that rebuilds the Spanish audio of *Sherlock Holmes (1984)*. It separates the Spanish dialogue from a DVD and lays it over the music and effects from the Blu-ray, in sync with the Blu-ray's frame rate, renders it in REAPER and muxes the final MKV.
 
-Ver [`SH1984/v2.0.0.md`](SH1984/v2.0.0.md) para el diseño del proceso, y [`SH1984/v1.0.0.md`](SH1984/v1.0.0.md) / [`v1.0.1.md`](SH1984/v1.0.1.md) / [`v1.1.0.md`](SH1984/v1.1.0.md) para el registro historico de como se hacia a mano.
+Given an episode (a folder with the source videos inside), `remaster` extracts the audio tracks, fixes the frame rate, separates the stems (dialogue vs. music and effects), syncs them and sets loudness automatically, generates the REAPER project, renders it and muxes the final MKV. Every step is resumable and reproducible.
 
-## Requisitos
+See [`SH1984/v2.0.0.md`](SH1984/v2.0.0.md) for the design of the process, and [`SH1984/v1.0.0.md`](SH1984/v1.0.0.md) / [`v1.0.1.md`](SH1984/v1.0.1.md) for the history of how it used to be done by hand. These design notes are in Spanish.
 
-- macOS con Apple Silicon (probado en arm64).
-- [REAPER](https://www.reaper.fm/download.php) instalado en `/Applications`.
-- `ffmpeg`/`ffprobe` y `mkvtoolnix` (`mkvmerge`, `mkvextract`): `brew install ffmpeg mkvtoolnix`.
-- Python 3.12 y [`uv`](https://docs.astral.sh/uv/).
+## Requirements
 
-`remaster doctor` comprueba todo esto (y con `--fix` propone los comandos de instalacion, pidiendo confirmacion antes de ejecutar nada).
+- macOS on Apple Silicon (tested on arm64).
+- [REAPER](https://www.reaper.fm/download.php) installed in `/Applications`.
+- `ffmpeg`/`ffprobe` and `mkvtoolnix` (`mkvmerge`, `mkvextract`): `brew install ffmpeg mkvtoolnix`.
+- Python 3.12 and [`uv`](https://docs.astral.sh/uv/).
 
-## Instalacion
+`remaster doctor` checks all of this (and with `--fix` it proposes the install commands, asking for confirmation before running anything).
+
+## Installation
 
 ```bash
-uv sync --extra audio                              # nucleo del pipeline
-uv sync --extra audio --extra local-separation      # + separacion local (offline)
-uv sync --extra audio --extra ui                    # + UI web local
+uv sync --extra audio                              # pipeline core
+uv sync --extra audio --extra local-separation      # + local (offline) separation
+uv sync --extra audio --extra ui                    # + local web UI
 ```
 
-## Carpeta de episodio
+## Episode folder
 
-El pipeline usa la misma convencion de carpetas que ya se usaba a mano:
+The pipeline uses the same folder convention that was used by hand:
 
 ```
 ~/Movies/s03e01/
-  00_sources/    # aqui van los ficheros de video de origen (DVD + Blu-ray + 4K opcional)
-  01_stems/      # generado: separacion de stems
-  02_finals/     # generado: render de REAPER
-  s03e01/        # generado: proyecto REAPER (s03e01.RPP + s03e01_render.RPP)
-  .remaster/     # generado: manifest.json, align.json, align.png
+  00_sources/    # source video files go here (DVD + Blu-ray + optional 4K)
+  01_stems/      # generated: stem separation
+  02_finals/     # generated: REAPER render
+  s03e01/        # generated: REAPER project (s03e01.RPP + s03e01_render.RPP)
+  .remaster/     # generated: manifest.json, align.json, align.png
 ```
 
-Solo hace falta poner en `00_sources/` los ficheros de video de origen (el rip del DVD y el Blu-ray; el remaster 4K es opcional — si esta, el ultimo paso rehace el MKV con su video y corrige el desfase entre el 4K y el Blu-ray, ver mas abajo). El pipeline detecta el rol de cada fichero por su contenido (idiomas de audio, codecs, resolucion) — no hace falta indicar indices de pista salvo en casos raros (`--es-track`, `--en-track`, etc.).
+Only the source videos go in `00_sources/` (the DVD rip and the Blu-ray. The 4K remaster is optional: if present, the last step rebuilds the MKV with its video and corrects the offset between the 4K and the Blu-ray, see below). The pipeline works out the role of each file from its content (audio languages, codecs, resolution), so track indices are only needed in rare cases (`--es-track`, `--en-track`, etc.).
 
-## Uso
+## Usage
 
-La forma facil, sobre todo si hace tiempo que no lo usas:
+The easy way, especially if you haven't used it in a while:
 
 ```bash
-uv run remaster app        # una vez: crea ~/Applications/Remaster.app
+uv run remaster app        # once: creates ~/Applications/Remaster.app
 ```
 
-Arrastra **Remaster.app** al Dock. Al abrirla arranca la UI y se abre en el
-navegador; la pestaña **Cómo funciona** recuerda el proceso entero y comprueba
-las herramientas. Salir de la app (o el boton «Apagar» de la UI) la para. Si
-mueves el repo, vuelve a ejecutar `remaster app`.
+Drag **Remaster.app** to the Dock. Opening it starts the UI in the browser. The **Cómo funciona** (how it works) tab walks through the whole process and checks the tools. Quitting the app (or the «Apagar» button in the UI) stops it. If you move the repo, run `remaster app` again.
 
-Sin la app:
+Without the app:
 
 ```
 REMASTER_MOVIES_DIR=~/Movies uv run remaster ui
 ```
 
 ```bash
-remaster doctor                          # comprobar herramientas
-remaster sources ~/Movies/s03e01         # ver que detecta, sin tocar nada
-remaster run ~/Movies/s03e01             # pipeline completo, de punta a punta
-remaster status ~/Movies/s03e01          # que pasos hay hechos y cuando
-remaster notes ~/Movies/s03e01           # generar <ep>/NOTES.md desde lo que se ejecuto
-remaster ui                              # UI web local (necesita --extra ui)
-remaster app                             # crear Remaster.app para abrir la UI con doble clic
+remaster doctor                          # check the tools
+remaster sources ~/Movies/s03e01         # show what it detects, without touching anything
+remaster run ~/Movies/s03e01             # the full pipeline, end to end
+remaster status ~/Movies/s03e01          # which steps are done and when
+remaster notes ~/Movies/s03e01           # generate <ep>/NOTES.md from what was run
+remaster ui                              # local web UI (needs --extra ui)
+remaster app                             # create Remaster.app to open the UI with a double click
 ```
 
-Por tramos, con reanudacion real (los pasos anteriores al `--from` no se recalculan, se localizan por convencion de nombre):
+In stages, with real resumption (steps before `--from` are not recomputed, they are found by naming convention):
 
 ```bash
-remaster run ~/Movies/s03e01 --to project        # hasta generar el .RPP, sin renderizar
-# ... editas el .RPP a mano si hace falta (parchear huecos, ReaFir) ...
-remaster run ~/Movies/s03e01 --from render        # renderiza y mezcla desde ahi
+remaster run ~/Movies/s03e01 --to project        # up to the .RPP, without rendering
+# ... edit the .RPP by hand if needed (patch gaps, ReaFir) ...
+remaster run ~/Movies/s03e01 --from render        # render and mux from there
 ```
 
-`--force` re-ejecuta un tramo aunque el manifiesto diga que esta al dia (por ejemplo, tras cambiar un parametro que el pipeline no detecta automaticamente).
+`--force` re-runs a stage even if the manifest says it is up to date (for example, after changing a parameter the pipeline does not detect on its own).
 
-## Backend de separacion
+## Separation backend
 
-`--separator local` separa en la propia maquina (offline, sin token). `--separator mvsep` usa el servicio hospedado — necesita `MVSEP_API_TOKEN` en el entorno (nunca por linea de comandos, para no dejarlo en el historial de shell).
+`--separator local` separates on the machine itself (offline, no token). `--separator mvsep` uses the hosted service and needs `MVSEP_API_TOKEN` in the environment (never on the command line, so it doesn't end up in the shell history).
 
-Cada backend tiene una lista corta de modelos (`remaster/sep_models.py`) y el perfil fija el de por defecto (`[separation.local]` / `[separation.mvsep]`). Se elige otro con `--sep-model` o desde el panel del paso en la UI, que antes de lanzar enseña cuanto tardara (local) o cuantos creditos gasta (MVSep) y pide confirmacion:
+Each backend has a short list of models (`remaster/sep_models.py`) and the profile sets the default (`[separation.local]` / `[separation.mvsep]`). Pick another with `--sep-model` or from the step's panel in the UI, which shows before launching how long it will take (local) or how many credits it spends (MVSep) and asks for confirmation:
 
-| Modelo | Backend | Pistas en REAPER |
+| Model | Backend | Tracks in REAPER |
 |---|---|---|
-| 🥇 `mvsep_bs_roformer_124` (por defecto en MVSep) | mvsep | voz + M&E |
-| 🥇 `bs_roformer_viperx` (por defecto en local) | local (~4× la duracion) | voz + M&E |
-| `mvsep_bs_roformer_2025_07` | mvsep | voz + M&E |
-| 🥈 `mvsep_bandit_plus` | mvsep | voz + MUSIC + FX |
-| 🥈 `bandit_plus` | local (CPU, ~2,5× la duracion) | voz + MUSIC + FX |
+| 🥇 `mvsep_bs_roformer_124` (MVSep default) | mvsep | voice + M&E |
+| 🥇 `bs_roformer_viperx` (local default) | local (~4× the duration) | voice + M&E |
+| `mvsep_bs_roformer_2025_07` | mvsep | voice + M&E |
+| 🥈 `mvsep_bandit_plus` | mvsep | voice + MUSIC + FX |
+| 🥈 `bandit_plus` | local (CPU, ~2.5× the duration) | voice + MUSIC + FX |
 
-**Regla: BS-Roformer para el episodio entero; BandIt Plus solo para cortes concretos.** BandIt Plus separa mejor los efectos de la voz, pero sus tres pistas complican mucho el montaje. BS-Roformer es suficientemente bueno, y donde deje efectos en la voz se pasa ese corte por BandIt Plus (pestaña **Separar**) y se parchea en REAPER.
+**Rule: BS-Roformer for the whole episode, BandIt Plus only for specific cuts.** BandIt Plus separates effects from voice better, but its three tracks make the edit much harder. BS-Roformer is good enough, and where it leaves effects in the voice, that cut goes through BandIt Plus (**Separar** tab) and gets patched in REAPER.
 
-Con BandIt Plus la musica y los efectos van en pistas separadas, sin mezclar: EN MUSIC y EN FX suenan en el render, ES MUSIC y ES FX quedan muteadas. Cambiar de modelo invalida la cache de `separate` y vuelve a separar; los episodios separados antes de poder elegir modelo se reconocen y no se repiten. Las pruebas que hay detras: `SH1984/pruebas-separacion.md`.
+With BandIt Plus, music and effects go on separate tracks, unmixed: EN MUSIC and EN FX play in the render, ES MUSIC and ES FX stay muted. Changing the model invalidates the `separate` cache and separates again. Episodes separated before the model could be chosen are recognized and not repeated. The tests behind these choices: `SH1984/pruebas-separacion.md` (in Spanish).
 
-## Desfase del remaster 4K
+## 4K remaster offset
 
-El remaster 4K no siempre empieza en el mismo fotograma que el Blu-ray (en s03e02 va 1,001 s por delante), asi que `remux4k` no puede meterle el audio tal cual. Lo mide correlando el audio que trae el 4K (el ingles original; solo se usa para medir, no va al MKV) con el ingles del Blu-ray, y lo corrige con `--sync` de mkvmerge retrasando el video 4K y su subtitulo — o el audio, si el 4K fuera por detras: nunca se recorta nada.
+The 4K remaster does not always start on the same frame as the Blu-ray (in s03e02 it is 1.001 s ahead), so `remux4k` can't just drop the audio in. It measures the offset by correlating the 4K's own audio (the original English, used only for measuring, it doesn't go into the MKV) with the Blu-ray's English, and corrects it with mkvmerge's `--sync`, delaying the 4K video and its subtitle, or the audio if the 4K is behind. Nothing is ever cut.
 
-- Sin nada guardado, `remux4k` mide solo y, si la medida es clara, la guarda en `.remaster/sync4k.json` y la aplica. Si no lo es (correlacion debil o un desfase que cambia a lo largo del episodio), para y pide decidir.
-- Para medir o corregir a mano: panel «Desfase del 4K» del paso 11 en la UI, o `remaster sync4k <ep>` (`--apply` guarda lo medido, `--set <ms>` un valor a mano, `--clear` lo borra). Positivo = el 4K va por delante.
-- Cambiar el valor guardado hace que `remux4k` se rehaga en la siguiente ejecucion.
+- With nothing saved, `remux4k` measures on its own and, if the measurement is clear, saves it to `.remaster/sync4k.json` and applies it. If it isn't (weak correlation or an offset that changes through the episode), it stops and asks for a decision.
+- To measure or correct by hand: the «Desfase del 4K» panel of step 11 in the UI, or `remaster sync4k <ep>` (`--apply` saves the measurement, `--set <ms>` a manual value, `--clear` removes it). Positive means the 4K is ahead.
+- Changing the saved value makes `remux4k` run again on the next execution.
 
-## Laboratorio de separacion
+## Separation lab
 
-La UI tiene una segunda pestana, **Separar**, para probar modelos sobre un
-audio suelto sin pasar por el pipeline. Es donde se compara antes de decidir:
-cualquier modelo de MSST, no solo los que el paso `separate` sabe meter en
-REAPER.
+The UI has a second tab, **Separar** (separate), to try models on a standalone audio file without going through the pipeline. It's where models are compared before deciding: any MSST model, not only the ones the `separate` step knows how to put into REAPER.
 
-Se apoya en [Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training)
-(MSST), que hay que clonar aparte y **no se modifica**: se leen sus configs y
-se ejecuta su `inference.py` con el interprete de su propio `venv`. Puede
-quedarse en `main` y actualizarse con `git pull` sin romper nada de aqui.
+It relies on [Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training) (MSST), which has to be cloned separately and **is not modified**: its configs are read and its `inference.py` runs with the interpreter from its own `venv`. It can stay on `main` and be updated with `git pull` without breaking anything here.
 
 ```bash
 git clone https://github.com/ZFTurbo/Music-Source-Separation-Training
@@ -121,132 +114,71 @@ cd Music-Source-Separation-Training
 python3 -m venv venv && venv/bin/pip install -r requirements.txt
 ```
 
-Y en el `.env` de este repo (o desde la propia UI):
+And in this repo's `.env` (or from the UI itself):
 
 ```
-MSST_REPO_DIR=/ruta/a/Music-Source-Separation-Training
+MSST_REPO_DIR=/path/to/Music-Source-Separation-Training
 MSST_OUTPUT_DIR=~/Movies/_separaciones
 ```
 
-Lo interesante para material de cine y TV es **Bandit**, que en vez de
-voz/resto separa **dialogo / musica / efectos**, y que en Bandit v2 tiene pesos
-entrenados por idioma (castellano, ingles, multilingue). El catalogo trae
-ademas modelos de restauracion: quitar ruido de fondo, quitar reverberacion y
-aislar publico.
+The interesting one for film and TV material is **Bandit**, which instead of voice/rest separates **dialogue / music / effects**, and in Bandit v2 has weights trained per language (Spanish, English, multilingual). The catalog also includes restoration models: background noise removal, dereverberation and audience isolation.
 
-Tambien desde la terminal:
+Also from the terminal:
 
 ```bash
 remaster msst escena.flac --model bandit_v2 --lang spa
-remaster msst-fetch mel_band_roformer_kj        # descarga los pesos que falten
+remaster msst-fetch mel_band_roformer_kj        # download missing weights
 ```
 
-Los modelos salen de `remaster/msst_models.toml`. Para anadir uno propio no
-hace falta tocar el codigo: crea `msst_models.local.toml` junto al `.env` (o
-apunta `MSST_CATALOG` donde quieras) y sus entradas se fusionan encima,
-sobrescribiendo por `id`.
+Models come from `remaster/msst_models.toml`. Adding your own needs no code change: create `msst_models.local.toml` next to the `.env` (or point `MSST_CATALOG` wherever you want) and its entries are merged on top, overriding by `id`.
 
-Antes de lanzar, la interfaz dice **cuanto va a tardar**. La primera vez es
-una estimacion de fabrica; a partir de ahi se ajusta a lo que de verdad tarda tu
-maquina, porque cada ejecucion se apunta en
-`~/.config/remaster/msst_timings.json` y la recta se recalcula con tus medidas.
-El historial va por modelo, idioma y dispositivo.
+Before launching, the interface says **how long it will take**. The first time it's a factory estimate. After that it adjusts to how long your machine really takes, because each run is logged in `~/.config/remaster/msst_timings.json` and the fit is recomputed with your measurements. The history is kept per model, language and device.
 
-Cada modelo indica **a que frecuencia trabaja**. Casi todos se entrenaron a
-44,1 kHz y devuelven los stems a esa frecuencia, remuestreando lo que les des
-(MVSEP hace lo mismo). Con material de cine y TV no hay nada audible en juego:
-por encima de 20 kHz una fuente de DVD ya no tiene senal. Bandit v2 es el unico
-del catalogo que trabaja nativamente a 48 kHz.
+Each model states **the sample rate it works at**. Almost all were trained at 44.1 kHz and return stems at that rate, resampling whatever you give them (MVSep does the same). With film and TV material nothing audible is at stake: above 20 kHz a DVD source has no signal anyway. Bandit v2 is the only one in the catalog that works natively at 48 kHz.
 
-**Bandit corre en CPU a la fuerza**: la arquitectura usa `float64` y Metal no
-lo soporta, asi que con audio largo tarda. Para eso esta el boton de cancelar,
-que ademas mata el arbol de procesos entero y no solo el hijo directo.
+**Bandit is forced to run on CPU**: the architecture uses `float64` and Metal doesn't support it, so long audio takes a while. That's what the cancel button is for, and it kills the whole process tree, not just the direct child.
 
-## Comparar versiones
+## Comparing versions
 
-La pestana **Comparar** (y `remaster compare`) es para cuando tienes varias
-descargas de la misma pelicula y quieres saber **con que video quedarte y que
-pista de audio de cada idioma**. Viene de la herramienta `video-compare` y le
-anade la comparacion de audio.
+The **Comparar** (compare) tab (and `remaster compare`) is for when you have several downloads of the same film and want to know **which video to keep and which audio track for each language**. It comes from the `video-compare` tool and adds audio comparison to it.
 
-- Eliges los archivos con un explorador de carpetas del propio servidor (el
-  navegador no da la ruta real de un fichero). Pueden estar en un **disco de
-  red** montado (p. ej. el mini-pc por SMB en `/Volumes/minipc-data`): funciona
-  igual, solo que tarda mas. Valen videos y audios sueltos (`.flac`, `.ac3`,
-  `.dts`, `.mka`…).
-- **Video** (si hay dos o mas): sincronizacion por contenido aunque las
-  ediciones tengan metraje distinto, metricas de detalle, grano y bloques, y un
-  comparador de fotogramas y recortes.
-- **Audio por idioma**: en 6 fragmentos de 30 s en los mismos instantes de la
-  pelicula mide loudness (BS.1770), true peak, recortes, hasta donde llegan los
-  agudos y si hay un corte de codec con perdida (un «sin perdida» que viene de un
-  AC-3 se delata), canales mudos o 5.1 sintetico. Agrupa las pistas en
-  **misma mezcla** (quedate la mejor) o **versiones distintas** (otro doblaje o
-  mezcla: decide tu oido), con clips para escucharlas A/B sin perder la escena.
-- **Que quedarse**: mejor video, mejor pista de cada idioma, el desfase para
-  unirla con `mkvmerge --sync` si esta en otro archivo, y que archivos sobran.
+- Files are picked with a folder browser served by the app itself (the browser doesn't expose a file's real path). They can be on a mounted **network drive** (e.g. the mini PC over SMB at `/Volumes/minipc-data`): it works the same, just slower. Videos and standalone audio files are both fine (`.flac`, `.ac3`, `.dts`, `.mka`…).
+- **Video** (two or more): content-based sync even when editions have different footage, detail, grain and blocking metrics, and a frame and crop comparer.
+- **Audio per language**: on 6 fragments of 30 s at the same points in the film it measures loudness (BS.1770), true peak, clipping, how high the treble reaches, and whether there's a lossy codec cutoff (a "lossless" track that came from AC-3 gives itself away), silent channels or fake 5.1. It groups tracks into **same mix** (keep the best) or **different versions** (another dub or mix: your ear decides), with clips to listen A/B without losing the scene.
+- **What to keep**: best video, best track per language, the offset to join it with `mkvmerge --sync` if it lives in another file, and which files are redundant.
 
-### Montar la version definitiva
+### Building the final version
 
-Desde la lista de comparativas, **montar…** abre un panel con todas las pistas
-de video, audio y subtitulos de los archivos comparados, ya marcadas segun la
-recomendacion (mejor video, mejor audio de cada idioma, subtitulos de esos
-idiomas). Se pueden marcar, ordenar, renombrar, elegir cual va por defecto y
-retocar el desfase. `mkvmerge` las junta en un MKV nuevo sin recodificar; los
-originales no se tocan.
+From the list of comparisons, **montar…** (build) opens a panel with every video, audio and subtitle track of the compared files, already selected according to the recommendation (best video, best audio per language, subtitles in those languages). Tracks can be selected, reordered, renamed, set as default and have their offset adjusted. `mkvmerge` joins them into a new MKV without re-encoding. The originals are not touched.
 
-- El desfase de cada pista hacia el video elegido sale de la comparativa:
-  contra la misma pista si el archivo del video la tiene (al milisegundo), o a
-  traves de otra pista del mismo archivo que si la tenga, o por la imagen (±1
-  fotograma). Los subtitulos van con la imagen. Un audio suelto sin video se
-  situa por la musica y los efectos que comparte con otra pista, aunque sea de
-  otro idioma.
-- Un **desfase constante** va con `--sync`, sin recodificar.
-- **Por tramos**, si el desfase cambia a lo largo de la pelicula (deriva lenta,
-  trozos que faltan en cambios de rollo) y el archivo del video trae el mismo
-  doblaje como referencia: se mide cada ~30 s contra ella, se ajustan tramos
-  rectos separados por saltos, y la pista se recoloca tramo a tramo
-  (remuestreo por el factor de cada tramo, silencio donde falta material,
-  recorte donde sobra). Entra en FLAC: el audio decodificado tal cual. Luego se
-  vuelve a medir en toda la pelicula. El panel lo marca solo cuando hace falta.
-  Sin esa referencia, o a otra velocidad (PAL), se avisa y no se propone.
-- El **mapa de tramos** queda en `<informe>/tramos-<pista>.json` y vale para
-  cualquier audio derivado de la misma pista, p. ej. sus voces separadas con
-  MVSep: `remaster compare retime <informe> v1.a0 voces.flac voces.tramos.flac`.
-- Al acabar se **comprueba** el resultado: cada pista que vino de otro archivo
-  tiene que ser su original desplazado lo previsto (o, por tramos, caer encima
-  de su referencia) y, si el archivo del video
-  trae ese idioma, caer encima de el (si no, dice cuanto y que desfase probar).
-  Contra otro idioma no se juzga: cada doblaje tiene su propia mezcla y salen
-  decenas de ms aunque todo este bien. `remaster compare mux <informe>
-  --check-only` repite la comprobacion.
-- Las carpetas de Blu-ray hay que pasarlas antes a MKV.
+- Each track's offset to the chosen video comes from the comparison: against the same track if the video's file has it (to the millisecond), through another track of the same file that has it, or by the picture (±1 frame). Subtitles follow the picture. A standalone audio file with no video is placed by the music and effects it shares with another track, even in another language.
+- A **constant offset** goes through `--sync`, without re-encoding.
+- **Piecewise**, if the offset changes along the film (slow drift, missing bits at reel changes) and the video's file carries the same dub as a reference: it's measured every ~30 s against it, straight segments separated by jumps are fitted, and the track is repositioned segment by segment (resampled by each segment's factor, silence where material is missing, trimmed where there's too much). It goes in as FLAC: the decoded audio as is. Then it's measured again across the whole film. The panel only flags it when needed. Without that reference, or at another speed (PAL), it warns and doesn't propose it.
+- The **segment map** is saved in `<report>/tramos-<track>.json` and works for any audio derived from the same track, e.g. its voices separated with MVSep: `remaster compare retime <report> v1.a0 voces.flac voces.tramos.flac`.
+- At the end the result is **checked**: every track that came from another file has to be its original shifted as planned (or, piecewise, land on top of its reference) and, if the video's file carries that language, land on top of it (if not, it says by how much and which offset to try). Against another language it doesn't judge: each dub has its own mix and you get tens of ms even when everything is fine. `remaster compare mux <report> --check-only` repeats the check.
+- Blu-ray folders have to be converted to MKV first.
 
 ```bash
-remaster compare mux-options ~/Movies/_comparativas/pelicula   # la propuesta, en JSON
-remaster compare mux ~/Movies/_comparativas/pelicula            # monta segun mux.json
+remaster compare mux-options ~/Movies/_comparativas/pelicula   # the proposal, as JSON
+remaster compare mux ~/Movies/_comparativas/pelicula            # build according to mux.json
 ```
 
-Los informes van a `~/Movies/_comparativas/<nombre>/` (o a
-`COMPARE_OUTPUT_DIR` en el `.env`), siempre en disco local. Si se corta (p. ej.
-se desmonta el disco de red), repetir la comparativa sigue donde iba.
+Reports go to `~/Movies/_comparativas/<name>/` (or `COMPARE_OUTPUT_DIR` in the `.env`), always on a local disk. If it's interrupted (e.g. the network drive is unmounted), running the comparison again picks up where it left off.
 
 ```bash
 remaster compare probe "/Volumes/minipc-data/downloads/complete/Pelicula"
 remaster compare analyze peli.1080p.mkv peli.2160p.mkv castellano.flac --name "Pelicula (1999)"
 ```
 
-Para que la comparativa lea los archivos en local, se puede ejecutar la UI en
-la maquina donde estan (`remaster ui --host 0.0.0.0`) y abrirla desde el Mac:
-las rutas del explorador son las de esa maquina.
+To have the comparison read files locally, the UI can run on the machine where they are (`remaster ui --host 0.0.0.0`) and be opened from the Mac: the folder browser's paths are that machine's.
 
-## Desarrollo
+## Development
 
 ```bash
 uv sync --extra audio --extra local-separation --extra ui --extra dev
 uv run pytest
 ```
 
-## Licencia
+## License
 
-GPL-3.0. Ver [`LICENSE`](LICENSE).
+GPL-3.0. See [`LICENSE`](LICENSE).
